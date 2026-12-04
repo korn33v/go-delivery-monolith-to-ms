@@ -30,6 +30,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/config.Flags"
                         }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/contract.APIError"
+                        }
                     }
                 }
             }
@@ -143,6 +149,46 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/orders/{id}/details": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "orders"
+                ],
+                "summary": "Детали заказа с дополнительным статусом платежа",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "ID заказа",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/contract.OrderDetails"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/contract.APIError"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/contract.APIError"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/stock/{id}": {
             "get": {
                 "produces": [
@@ -176,6 +222,12 @@ const docTemplate = `{
                     },
                     "502": {
                         "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/contract.APIError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/contract.APIError"
                         }
@@ -232,6 +284,60 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "contract.OrderDetails": {
+            "type": "object",
+            "properties": {
+                "amount_cents": {
+                    "type": "integer"
+                },
+                "degraded": {
+                    "type": "boolean"
+                },
+                "failure_reason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "owner": {
+                    "type": "string"
+                },
+                "payment": {
+                    "$ref": "#/definitions/contract.PaymentDetails"
+                },
+                "payment_status": {
+                    "type": "string",
+                    "enum": [
+                        "available",
+                        "pending",
+                        "unavailable"
+                    ]
+                },
+                "product_id": {
+                    "type": "integer"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "saga_id": {
+                    "type": "string"
+                },
+                "saga_state": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "contract.PaymentDetails": {
+            "type": "object",
+            "properties": {
+                "state": {
                     "type": "string"
                 }
             }

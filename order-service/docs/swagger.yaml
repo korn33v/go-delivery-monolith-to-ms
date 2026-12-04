@@ -22,6 +22,42 @@ definitions:
       status:
         type: string
     type: object
+  contract.OrderDetails:
+    properties:
+      amount_cents:
+        type: integer
+      degraded:
+        type: boolean
+      failure_reason:
+        type: string
+      id:
+        type: string
+      owner:
+        type: string
+      payment:
+        $ref: '#/definitions/contract.PaymentDetails'
+      payment_status:
+        enum:
+        - available
+        - pending
+        - unavailable
+        type: string
+      product_id:
+        type: integer
+      quantity:
+        type: integer
+      saga_id:
+        type: string
+      saga_state:
+        type: string
+      status:
+        type: string
+    type: object
+  contract.PaymentDetails:
+    properties:
+      state:
+        type: string
+    type: object
   contract.SagaAPIError:
     properties:
       error:
@@ -136,4 +172,30 @@ paths:
       summary: Получить статус заказа
       tags:
       - orders
+  /api/v1/orders/{id}/details:
+    get:
+      parameters:
+      - description: ID заказа
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/contract.OrderDetails'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/contract.APIError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/contract.APIError'
+      summary: Детали заказа с дополнительным статусом платежа (Saga)
+      tags:
+      - saga
 swagger: "2.0"

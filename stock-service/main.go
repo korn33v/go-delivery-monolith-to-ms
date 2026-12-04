@@ -8,6 +8,7 @@ import (
 
 	"example.com/strangler/internal/config"
 	"example.com/strangler/internal/deadletter"
+	"example.com/strangler/internal/demofault"
 	"example.com/strangler/internal/observability"
 	"example.com/strangler/internal/outbox"
 	"example.com/strangler/internal/postgres"
@@ -84,7 +85,8 @@ func runSaga(ctx context.Context, cfg *config.Config, t *observability.Telemetry
 	store := &repository.SagaStore{DB: db}
 	h := delivery.New(usecase.New(store))
 	r := t.Router("stock-service")
-	r.GET("/api/v1/stock/:id", h.Get)
+	fault := (&demofault.Fault{}).Register(r, cfg.Bool("RESILIENCE_DEMO", false))
+	r.GET("/api/v1/stock/:id", fault, h.Get)
 	r.POST("/api/v1/stock/reservations", h.Reserve)
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("/swagger/doc.json")))
 	messages := &outbox.Store{DB: db, Service: "stock-service"}

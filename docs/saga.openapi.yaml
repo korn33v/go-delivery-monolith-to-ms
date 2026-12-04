@@ -52,6 +52,41 @@ paths:
               schema: {$ref: '#/components/schemas/Order'}
         '404': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
+  /api/v1/orders/{id}/details:
+    get:
+      summary: Read order and supplementary payment status
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Order with available, pending or unavailable payment details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderDetails'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/v1/payments/{id}:
+    servers:
+      - url: http://localhost:8084
+        description: Payment Service, internal read-only route
+    get:
+      summary: Read simulated payment ledger state
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Current payment state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentDetails'}
+        '404': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /ready:
     servers:
       - url: http://localhost:8083
@@ -95,6 +130,25 @@ components:
               error: {type: string}
               order: {$ref: '#/components/schemas/Order'}
   schemas:
+    PaymentDetails:
+      type: object
+      required: [state]
+      properties:
+        state: {type: string}
+    OrderDetails:
+      allOf:
+        - $ref: '#/components/schemas/Order'
+        - type: object
+          required: [payment, payment_status, degraded]
+          properties:
+            payment:
+              type: object
+              nullable: true
+              required: [state]
+              properties:
+                state: {type: string}
+            payment_status: {type: string, enum: [available, pending, unavailable]}
+            degraded: {type: boolean}
     Order:
       type: object
       required: [id, product_id, quantity, amount_cents, status, owner, saga_id, saga_state]

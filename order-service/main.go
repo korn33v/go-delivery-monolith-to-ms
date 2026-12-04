@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"sync"
+	"time"
 
 	"example.com/strangler/internal/bus"
 	"example.com/strangler/internal/config"
@@ -18,11 +19,12 @@ import (
 	"example.com/strangler/internal/stockclient"
 	_ "example.com/strangler/order-service/docs"
 	"example.com/strangler/order-service/handler"
+	"example.com/strangler/order-service/internal/paymentread"
 	"example.com/strangler/order-service/internal/repository"
+	"example.com/strangler/order-service/internal/seminarevents"
 	"example.com/strangler/order-service/internal/usecase"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
-	"time"
 )
 
 // @title GoDelivery order-service
@@ -97,6 +99,24 @@ func runSaga(ctx context.Context, cfg *config.Config, t *observability.Telemetry
 	r := t.Router("order-service")
 	r.POST("/api/v1/orders", h.Create)
 	r.GET("/api/v1/orders/:id", h.Get)
+	payments := &paymentread.Client{URL: cfg.String("PAYMENT_URL", "http://localhost:8084"), HTTP: observability.Client(), Timeout: time.Duration(cfg.Int("PAYMENT_READ_TIMEOUT_MS", 750)) * time.Millisecond}
+	paymentBreaker := paymentread.NewBreaker(payments, paymentread.Config{Threshold: max(1, cfg.Int("PAYMENT_BREAKER_THRESHOLD", 3)), OpenFor: time.Duration(cfg.Int("PAYMENT_BREAKER_OPEN_MS", 5000)) * time.Millisecond}, time.Now)
+	r.GET("/api/v1/orders/:id/details", handler.Details(usecase.OrderDetails{GetOrder: service.Get, Payments: paymentBreaker}))
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("/swagger/doc.json")))
+	if cfg.Bool("RESILIENCE_DEMO", false) {
+		setup, cancel := context.WithTimeout(ctx, 30*time.Second)
+		err := bus.EnsureTopics(setup, cfg.Brokers(), seminarevents.Topic, seminarevents.Topic+".dlq")
+		cancel()
+		if err != nil {
+			return err
+		}
+		worker, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			bus.ConsumeQuarantine(worker, cfg.Brokers(), seminarevents.Topic, "seminar-notifications-v1", cfg.Int("DLQ_ATTEMPTS", 3), seminarevents.Handle, p.Publish)
+		}()
+		defer func() { stop(); <-done }()
+	}
 	return sagaruntime.Serve(ctx, cfg, t, db, r, cfg.String("ORDER_ADDR", ":8083"), sagacontract.Events, "saga-order-v1", h.Event, p, messages)
 }

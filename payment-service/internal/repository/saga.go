@@ -66,3 +66,10 @@ func (r *SagaStore) Save(ctx context.Context, tx *sql.Tx, p domain.SagaPayment, 
 	_, err = tx.ExecContext(ctx, `INSERT INTO payment_receipts(order_id,message_type,request,response) VALUES($1,$2,$3,$4)`, p.OrderID, m.Type, string(request), string(response))
 	return err
 }
+
+// State reads the ledger without locking or changing the Saga.
+func (r *SagaStore) State(ctx context.Context, orderID string) (string, error) {
+	var state string
+	err := r.DB.QueryRowContext(ctx, "SELECT state FROM payments WHERE order_id=$1", orderID).Scan(&state)
+	return state, err
+}

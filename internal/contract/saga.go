@@ -17,3 +17,15 @@ type SagaAPIError struct {
 	Error string     `json:"error"`
 	Order *SagaOrder `json:"order,omitempty"`
 }
+
+// PaymentDetails is a read-only view of the simulated payment ledger.
+type PaymentDetails struct {
+	State string `json:"state"`
+}
+
+type OrderDetails struct {
+	SagaOrder
+	Payment       *PaymentDetails `json:"payment"`
+	PaymentStatus string          `json:"payment_status" enums:"available,pending,unavailable"`
+	Degraded      bool            `json:"degraded"`
+}

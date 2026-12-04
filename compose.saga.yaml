@@ -4,6 +4,7 @@ x-app-environment: &app-environment
   SAGA_ENABLED: "true"
   SAGA_DEMO_FAILURES: "${SAGA_DEMO_FAILURES:-true}"
   SAGA_MAX_ATTEMPTS: "${SAGA_MAX_ATTEMPTS:-3}"
+  RESILIENCE_DEMO: "${RESILIENCE_DEMO:-true}"
   KAFKA_BROKERS: kafka:9092
   OTEL_ENABLED: "true"
   OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
@@ -91,6 +92,11 @@ services:
       args: {SERVICE: order-service}
     environment:
       <<: *app-environment
+      PAYMENT_URL: http://payment-service:8084
+      PAYMENT_READ_TIMEOUT_MS: "${PAYMENT_READ_TIMEOUT_MS:-750}"
+      PAYMENT_BREAKER_THRESHOLD: "${PAYMENT_BREAKER_THRESHOLD:-3}"
+      PAYMENT_BREAKER_OPEN_MS: "${PAYMENT_BREAKER_OPEN_MS:-5000}"
+      DLQ_ATTEMPTS: "${DLQ_ATTEMPTS:-3}"
       DATABASE_URL: postgres://orders:orders_demo@postgres:5432/orders?sslmode=disable
     ports: ["127.0.0.1:8083:8083"]
     healthcheck:
@@ -140,6 +146,17 @@ services:
       MONOLITH_URL: http://monolith:8081
       STOCK_URL: http://stock-service:8082
       ORDER_URL: http://order-service:8083
+      RETRY_ATTEMPTS: "${RETRY_ATTEMPTS:-3}"
+      RETRY_INITIAL_MS: "${RETRY_INITIAL_MS:-200}"
+      RETRY_MULTIPLIER: "${RETRY_MULTIPLIER:-2}"
+      RETRY_MAX_DELAY_MS: "${RETRY_MAX_DELAY_MS:-800}"
+      RETRY_TIMEOUT_MS: "${RETRY_TIMEOUT_MS:-2500}"
+      STOCK_TIMEOUT_MS: "${STOCK_TIMEOUT_MS:-1200}"
+      BREAKER_THRESHOLD: "${BREAKER_THRESHOLD:-3}"
+      BREAKER_OPEN_MS: "${BREAKER_OPEN_MS:-5000}"
+      BREAKER_PROBES: "${BREAKER_PROBES:-1}"
+      RATE_PER_SECOND: "${RATE_PER_SECOND:-5}"
+      RATE_BURST: "${RATE_BURST:-5}"
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       order-service:

@@ -104,3 +104,13 @@ regression-strangler:
 saga-diagrams:
 	python3 scripts/generate_saga_diagrams.py
 	python3 scripts/render_saga_diagrams.py
+
+.PHONY: demo-retry demo-circuit-breaker demo-rate-limiter demo-dlq demo-graceful-degradation test-demo test-seminar
+demo-retry demo-circuit-breaker demo-dlq demo-graceful-degradation:
+	python3 scripts/resilience_demo.py $(@:demo-%=%)
+demo-rate-limiter:
+	bash scripts/demo_rate_limiter.sh
+test-demo:
+	go test -race ./...
+test-seminar:
+	go test -race -tags=resilience_seminar -run '^TestSeminar' -v ./order-service/internal/paymentread

@@ -10,6 +10,7 @@ import (
 	"example.com/strangler/internal/config"
 	"example.com/strangler/internal/contract"
 	"example.com/strangler/internal/deadletter"
+	"example.com/strangler/internal/demofault"
 	"example.com/strangler/internal/observability"
 	"example.com/strangler/internal/outbox"
 	"example.com/strangler/internal/postgres"
@@ -77,7 +78,11 @@ func runSaga(ctx context.Context, cfg *config.Config, t *observability.Telemetry
 	}
 	defer p.Close()
 	messages := &outbox.Store{DB: db, Service: "payment-service"}
-	service := usecase.NewSaga(&repository.SagaStore{DB: db}, messages, cfg.Bool("SAGA_DEMO_FAILURES", false))
+	store := &repository.SagaStore{DB: db}
+	service := usecase.NewSaga(store, messages, cfg.Bool("SAGA_DEMO_FAILURES", false))
 	h := &delivery.SagaHandler{Service: service}
-	return sagaruntime.Serve(ctx, cfg, t, db, t.Router("payment-service"), cfg.String("PAYMENT_ADDR", ":8084"), sagacontract.PaymentCommands, "saga-payment-v1", h.Command, p, messages)
+	r := t.Router("payment-service")
+	fault := (&demofault.Fault{}).Register(r, cfg.Bool("RESILIENCE_DEMO", false))
+	r.GET("/api/v1/payments/:id", fault, delivery.PaymentStatus(store.State))
+	return sagaruntime.Serve(ctx, cfg, t, db, r, cfg.String("PAYMENT_ADDR", ":8084"), sagacontract.PaymentCommands, "saga-payment-v1", h.Command, p, messages)
 }

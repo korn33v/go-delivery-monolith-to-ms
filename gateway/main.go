@@ -45,6 +45,7 @@ func run() error {
 	r.GET("/api/v1/stock/:id", gateway.StockRead)
 	r.POST("/api/v1/orders", gateway.CreateOrder)
 	r.GET("/api/v1/orders/:id", gateway.GetOrder)
-	r.GET("/api/v1/migration", gateway.Migration)
+	r.GET("/api/v1/orders/:id/details", gateway.OrderDetails)
+	gateway.RegisterResilience(r, cfg, telemetry)
 	return server.Run(ctx, cfg.String("GATEWAY_ADDR", ":8080"), r)
 }

@@ -18,6 +18,7 @@ type Gateway struct {
 	Monolith *httputil.ReverseProxy
 	Stock    *httputil.ReverseProxy
 	Order    *httputil.ReverseProxy
+	demo     *stockDemo
 }
 
 func proxy(address string) (*httputil.ReverseProxy, error) {
@@ -73,6 +74,7 @@ func New(c *config.Config) (*Gateway, error) {
 // @Success 200 {object} contract.Product
 // @Failure 404 {object} contract.APIError
 // @Failure 502 {object} contract.APIError
+// @Failure 503 {object} contract.APIError
 // @Router /api/v1/stock/{id} [get]
 func (g *Gateway) StockRead(c *gin.Context) {
 	flags, err := g.Config.Flags()
@@ -80,7 +82,9 @@ func (g *Gateway) StockRead(c *gin.Context) {
 		c.JSON(500, gin.H{"error": err.Error()})
 		return
 	}
-	if flags.Stock {
+	if flags.Stock && g.demo != nil {
+		g.demo.read(c)
+	} else if flags.Stock {
 		g.Stock.ServeHTTP(c.Writer, c.Request)
 	} else {
 		g.Monolith.ServeHTTP(c.Writer, c.Request)
@@ -143,6 +147,7 @@ func (g *Gateway) orders(c *gin.Context) {
 // @Tags migration
 // @Produce json
 // @Success 200 {object} config.Flags
+// @Failure 429 {object} contract.APIError
 // @Router /api/v1/migration [get]
 func (g *Gateway) Migration(c *gin.Context) {
 	f, err := g.Config.Flags()
@@ -151,4 +156,21 @@ func (g *Gateway) Migration(c *gin.Context) {
 		return
 	}
 	c.JSON(200, f)
+}
+
+// OrderDetails forwards the optional payment view for orders owned by Order Service.
+// @Summary Детали заказа с дополнительным статусом платежа
+// @Tags orders
+// @Produce json
+// @Param id path string true "ID заказа"
+// @Success 200 {object} contract.OrderDetails
+// @Failure 404 {object} contract.APIError
+// @Failure 502 {object} contract.APIError
+// @Router /api/v1/orders/{id}/details [get]
+func (g *Gateway) OrderDetails(c *gin.Context) {
+	if strings.HasPrefix(c.Param("id"), "mono-") {
+		c.JSON(404, gin.H{"error": "order details are available for Saga orders"})
+		return
+	}
+	g.Order.ServeHTTP(c.Writer, c.Request)
 }

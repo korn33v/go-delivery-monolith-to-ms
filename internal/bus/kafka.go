@@ -162,6 +162,56 @@ func ConsumeReliable(ctx context.Context, brokers []string, topic, group string,
 }
 
 func consume(ctx context.Context, brokers []string, topic, group string, t *observability.Telemetry, handle func(context.Context, []byte) error, policy FailurePolicy) {
+	consumeOrdered(ctx, brokers, topic, group, func(message kafka.Message) bool {
+		for ctx.Err() == nil {
+			headers := Headers(message.Headers)
+			parent := otel.GetTextMapPropagator().Extract(ctx, &headers)
+			work, span := otel.Tracer("kafka").Start(parent, topic+" process", trace.WithSpanKind(trace.SpanKindConsumer), trace.WithAttributes(attribute.String("messaging.system", "kafka"), attribute.String("messaging.destination.name", topic)))
+			err := handleDelivery(work, message, group, handle, policy)
+			outcome := "ok"
+			if err != nil {
+				outcome = "error"
+				span.RecordError(err)
+				span.SetStatus(codes.Error, err.Error())
+			}
+			t.Kafka.WithLabelValues(topic, "consume", outcome).Inc()
+			slog.Info("kafka processed", "topic", topic, "group", group, "outcome", outcome, "trace_id", span.SpanContext().TraceID().String())
+			span.End()
+			if err == nil {
+				return true
+			}
+			if ctx.Err() != nil {
+				return false
+			}
+			if policy != nil {
+				decision, recordErr := policy.OnFailure(work, message, group, err)
+				if recordErr == nil && decision.Quarantined {
+					return true
+				}
+				delay := decision.RetryAfter
+				if recordErr != nil {
+					slog.Error("cannot persist delivery failure; offset retained", "error", recordErr)
+					delay = time.Second
+				}
+				if !pauseFor(ctx, delay) {
+					return false
+				}
+				continue
+			}
+			// Invalid messages deliberately block this training consumer. Inspect
+			// the log and reset the lab; a production consumer needs a DLQ policy.
+			slog.Error("kafka handler; retrying same offset", "error", err)
+			if !pause(ctx) {
+				return false
+			}
+		}
+		return false
+	})
+}
+
+// consumeOrdered commits one fully processed record before delivering another.
+// A false result stops the reader without committing the current offset.
+func consumeOrdered(ctx context.Context, brokers []string, topic, group string, deliver func(kafka.Message) bool) {
 	reader := kafka.NewReader(kafka.ReaderConfig{Brokers: brokers, Topic: topic, GroupID: group, MinBytes: 1, MaxBytes: 1e6, MaxWait: time.Second, StartOffset: kafka.FirstOffset, CommitInterval: 0})
 	defer reader.Close()
 	for ctx.Err() == nil {
@@ -176,47 +226,8 @@ func consume(ctx context.Context, brokers []string, topic, group string, t *obse
 			}
 			continue
 		}
-		for ctx.Err() == nil {
-			headers := Headers(message.Headers)
-			parent := otel.GetTextMapPropagator().Extract(ctx, &headers)
-			work, span := otel.Tracer("kafka").Start(parent, topic+" process", trace.WithSpanKind(trace.SpanKindConsumer), trace.WithAttributes(attribute.String("messaging.system", "kafka"), attribute.String("messaging.destination.name", topic)))
-			err = handleDelivery(work, message, group, handle, policy)
-			outcome := "ok"
-			if err != nil {
-				outcome = "error"
-				span.RecordError(err)
-				span.SetStatus(codes.Error, err.Error())
-			}
-			t.Kafka.WithLabelValues(topic, "consume", outcome).Inc()
-			slog.Info("kafka processed", "topic", topic, "group", group, "outcome", outcome, "trace_id", span.SpanContext().TraceID().String())
-			span.End()
-			if err == nil {
-				break
-			}
-			if ctx.Err() != nil {
-				return
-			}
-			if policy != nil {
-				decision, recordErr := policy.OnFailure(work, message, group, err)
-				if recordErr == nil && decision.Quarantined {
-					break
-				}
-				delay := decision.RetryAfter
-				if recordErr != nil {
-					slog.Error("cannot persist delivery failure; offset retained", "error", recordErr)
-					delay = time.Second
-				}
-				if !pauseFor(ctx, delay) {
-					return
-				}
-				continue
-			}
-			// Invalid messages deliberately block this training consumer. Inspect
-			// the log and reset the lab; a production consumer needs a DLQ policy.
-			slog.Error("kafka handler; retrying same offset", "error", err)
-			if !pause(ctx) {
-				return
-			}
+		if !deliver(message) {
+			return
 		}
 		for ctx.Err() == nil {
 			if err := reader.CommitMessages(ctx, message); err == nil {
