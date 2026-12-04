@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "56ea83fb-ba3d-4435-a156-d2d70f01717e",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/resilience/graceful-degradation.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/resilience/graceful-degradation.html",
+  "specification": {
+    "sha256": "2c33c1f1bf597c165f93a390d1d303b153b37a9335ba5e3f64cd7d9f1030b4d0",
+    "bytes": 42998
+  },
+  "artifact": {
+    "sha256": "2b9b08d8843c461f7c65365c5afcc34a001b84f05876fff3b3a058d0265fd22d",
+    "bytes": 830045
+  }
+}

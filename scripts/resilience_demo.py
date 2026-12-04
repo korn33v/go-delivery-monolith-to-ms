@@ -5,7 +5,6 @@ import base64
 from contextlib import contextmanager
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -55,7 +54,16 @@ def restored(service, reset=lambda: None):
 
 
 def logs(service):
-    return command(COMPOSE + ["logs", "--no-color", service], capture_output=True).stdout
+    result = command(COMPOSE + ["logs", "--no-color", "--no-log-prefix", "--since", "2m", service],
+                     capture_output=True)
+    return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+
+def retry_log(trace, outcome):
+    entries = [entry for entry in logs("gateway") if entry.get("trace_id") == trace]
+    delays = [entry["delay"] for entry in entries if entry["msg"] == "retry scheduled"]
+    finished = any(entry.get("attempt") == 3 and entry.get("outcome") == outcome for entry in entries)
+    return finished and delays == [200_000_000, 400_000_000]
 
 
 def retry():
@@ -66,15 +74,11 @@ def retry():
         fault(STOCK, "temporary", 2)
         _, headers, _ = request(url + "?resilience=retry", 200)
         trace = headers["X-Trace-ID"]
-        wait_for("3 попытки с успешным итогом", lambda: logs("gateway"),
-                 lambda result: any(trace in line and "attempt=3" in line and "outcome=success" in line
-                                    for line in result.splitlines()), seconds=10)
+        wait_for("3 попытки с успешным итогом", lambda: retry_log(trace, "success"), bool, seconds=10)
         fault(STOCK, "down")
         _, headers, _ = request(url + "?resilience=retry", 502)
         trace = headers["X-Trace-ID"]
-        wait_for("3 попытки исчерпаны", lambda: logs("gateway"),
-                 lambda result: any(trace in line and "attempt=3" in line and "outcome=error" in line
-                                    for line in result.splitlines()), seconds=10)
+        wait_for("3 попытки исчерпаны", lambda: retry_log(trace, "error"), bool, seconds=10)
         fault(STOCK, "slow")
         request(url + "?resilience=retry", 502)
         print("Retry: без повторов HTTP 502, после 200/400 мс — 200, исчерпание и медленный ответ — 502")
@@ -147,12 +151,13 @@ def dlq():
           "--property", "parse.key=true", "--property", "parse.headers=true",
           "--property", "key.separator=|", "--property", "headers.delimiter=|", input=payload)
 
-    def processed(result):
-        return all(re.search(r"seminar message processed .*key=" + marker + "-" + name +
-                             r"\s+offset=\d+\s+attempt=" + str(attempt) + r"\b", result)
-                   for name, attempt in (("first", 1), ("next", 1), ("retry", 3)))
+    def processed():
+        expected = {(marker + "-first", 1), (marker + "-next", 1), (marker + "-retry", 3)}
+        seen = {(entry.get("key"), entry.get("attempt")) for entry in logs("order-service")
+                if entry.get("msg") == "seminar message processed"}
+        return expected <= seen
 
-    wait_for("корректные сообщения и восстановление с третьей попытки", lambda: logs("order-service"), processed)
+    wait_for("корректные сообщения и восстановление с третьей попытки", processed, bool)
     count = offset() - start
     assert count == 1, count
     batch = kafka("console-consumer", "--topic", target, "--partition", "0", "--offset", str(start),

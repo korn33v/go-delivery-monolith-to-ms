@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "81ccbbf0-2e1a-4339-9d9d-bac7f9db002b",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/resilience/dead-letter-queue.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/resilience/dead-letter-queue.html",
+  "specification": {
+    "sha256": "e44ef848684c5d6c254ba8d6c07409e871ab22d4f0c131ad509f801200d809ca",
+    "bytes": 42583
+  },
+  "artifact": {
+    "sha256": "65b79aa1f54076901d853a6a3593b5168ff5cf5cad62b3f7be41d1c2736eb4da",
+    "bytes": 827418
+  }
+}

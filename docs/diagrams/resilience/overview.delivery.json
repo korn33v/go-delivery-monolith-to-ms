@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "5dcfef00-6f39-41e3-8aa6-378305eecf95",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/resilience/overview.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/resilience/overview.html",
+  "specification": {
+    "sha256": "f8bcbae9ab9b219a96d1847f00d13e31523ea9d413a91bee81f5ef67d618bcac",
+    "bytes": 46760
+  },
+  "artifact": {
+    "sha256": "39947e06fa7585e63dbd94615bd708abcf5818cca7722569f05036204c695241",
+    "bytes": 844592
+  }
+}

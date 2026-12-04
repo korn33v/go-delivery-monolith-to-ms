@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "60f21ed2-decd-42c5-bea0-81eefe535389",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/resilience/retry.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/resilience/retry.html",
+  "specification": {
+    "sha256": "41b42fe8a570687c5ef4cef3842463a4ebd7ca957387ca7a26e5a896fba08c00",
+    "bytes": 41749
+  },
+  "artifact": {
+    "sha256": "0b0315fce35f2537af19488ef833d73a0af1d554d9aae4c22e6401e8668db68e",
+    "bytes": 822412
+  }
+}

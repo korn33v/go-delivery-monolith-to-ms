@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/resilience/resilience-composition.json",
+    "sha256": "1acb0bb9ca2be3d6c51a74e3e97ef362a3c1fb37c9cbd45776a12765147040e1",
+    "bytes": 42377
+  },
+  "artifact": {
+    "path": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/resilience/resilience-composition.html",
+    "sha256": "f65410b644451237431fb935e1170c224171e6cb80174f940f42e410125e5421",
+    "bytes": 832871
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [
+    {
+      "code": "i18n/translation-coverage",
+      "severity": "warning",
+      "message": "meta.locale \"ru\" resolves 453/486 renderer-owned messages (93%) from 453 meta.translations entries; 33 fall back to English.",
+      "subject": {
+        "diagramType": "workflow",
+        "path": "/meta/translations"
+      },
+      "evidence": {
+        "locale": "ru",
+        "resolvedLocale": "ru",
+        "bundledLocale": null,
+        "translatedKeys": 453,
+        "totalKeys": 486,
+        "appliedOverrideKeys": 453,
+        "missingKeys": [
+          "node.context.workflow",
+          "legend.workflow.frontend",
+          "legend.workflow.backend",
+          "legend.workflow.security",
+          "legend.workflow.messagebus",
+          "legend.workflow.database",
+          "legend.workflow.cloud",
+          "legend.workflow.external",
+          "viewer.export.svg.auto",
+          "viewer.export.svg.auto.hint"
+        ],
+        "missingKeysTotal": 33,
+        "englishSource": {
+          "node.context.workflow": "Workflow node",
+          "legend.workflow.frontend": "User UI",
+          "legend.workflow.backend": "Agent logic",
+          "legend.workflow.security": "Policy",
+          "legend.workflow.messagebus": "Tool action",
+          "legend.workflow.database": "Context / trace",
+          "legend.workflow.cloud": "Cloud service",
+          "legend.workflow.external": "External system",
+          "viewer.export.svg.auto": "SVG · Auto",
+          "viewer.export.svg.auto.hint": "Matches host theme"
+        }
+      },
+      "supportedFixes": [
+        "Add each missing key to meta.translations, translating its English source string and keeping its {placeholders}."
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/verification/resilience/resilience-composition.finalize.json",
+    "summaryReceipt": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/verification/resilience/resilience-composition.finalize-summary.json",
+    "browserCheckReceipt": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/verification/resilience/resilience-composition.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1624,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

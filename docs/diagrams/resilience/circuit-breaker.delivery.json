@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "b0f1c19e-aea1-46e8-acef-8b9ff75c333a",
+  "status": "current",
+  "command": "deliver",
+  "type": "lifecycle",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/resilience/circuit-breaker.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/resilience/circuit-breaker.html",
+  "specification": {
+    "sha256": "261db58abc166d8d792bdb50ffc6fa50e5ca514da759ee3eb9fbb4ac24408717",
+    "bytes": 41561
+  },
+  "artifact": {
+    "sha256": "58a7108813b7361052727592c0697efd482a92173300a9e68f4c2c483742eb3f",
+    "bytes": 822582
+  }
+}

@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/resilience/overview.json",
+    "sha256": "f8bcbae9ab9b219a96d1847f00d13e31523ea9d413a91bee81f5ef67d618bcac",
+    "bytes": 46760
+  },
+  "artifact": {
+    "path": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/resilience/overview.html",
+    "sha256": "39947e06fa7585e63dbd94615bd708abcf5818cca7722569f05036204c695241",
+    "bytes": 844592
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [
+    {
+      "code": "i18n/translation-coverage",
+      "severity": "warning",
+      "message": "meta.locale \"ru\" resolves 453/486 renderer-owned messages (93%) from 453 meta.translations entries; 33 fall back to English.",
+      "subject": {
+        "diagramType": "architecture",
+        "path": "/meta/translations"
+      },
+      "evidence": {
+        "locale": "ru",
+        "resolvedLocale": "ru",
+        "bundledLocale": null,
+        "translatedKeys": 453,
+        "totalKeys": 486,
+        "appliedOverrideKeys": 453,
+        "missingKeys": [
+          "node.context.workflow",
+          "legend.workflow.frontend",
+          "legend.workflow.backend",
+          "legend.workflow.security",
+          "legend.workflow.messagebus",
+          "legend.workflow.database",
+          "legend.workflow.cloud",
+          "legend.workflow.external",
+          "viewer.export.svg.auto",
+          "viewer.export.svg.auto.hint"
+        ],
+        "missingKeysTotal": 33,
+        "englishSource": {
+          "node.context.workflow": "Workflow node",
+          "legend.workflow.frontend": "User UI",
+          "legend.workflow.backend": "Agent logic",
+          "legend.workflow.security": "Policy",
+          "legend.workflow.messagebus": "Tool action",
+          "legend.workflow.database": "Context / trace",
+          "legend.workflow.cloud": "Cloud service",
+          "legend.workflow.external": "External system",
+          "viewer.export.svg.auto": "SVG · Auto",
+          "viewer.export.svg.auto.hint": "Matches host theme"
+        }
+      },
+      "supportedFixes": [
+        "Add each missing key to meta.translations, translating its English source string and keeping its {placeholders}."
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/verification/resilience/overview.finalize.json",
+    "summaryReceipt": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/verification/resilience/overview.finalize-summary.json",
+    "browserCheckReceipt": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/verification/resilience/overview.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 6529,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 4,
+      "routesOverSuggestedBends": 3,
+      "routesOverSuggestedStretch": 2
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "gateway-stock",
+            "from": "gateway",
+            "to": "stock",
+            "label": "GET остатка",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "order-db",
+            "from": "orders",
+            "to": "db",
+            "label": "SQL",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "point": [
+            579,
+            187
+          ]
+        },
+        {
+          "left": {
+            "id": "stock-db",
+            "from": "stock",
+            "to": "db",
+            "label": "SQL",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "id": "order-db",
+            "from": "orders",
+            "to": "db",
+            "label": "SQL",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "point": [
+            572,
+            321
+          ],
+          "sharedNode": "db"
+        },
+        {
+          "left": {
+            "id": "payment-db",
+            "from": "payment",
+            "to": "db",
+            "label": "SQL",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "order-kafka",
+            "from": "orders",
+            "to": "kafka",
+            "label": "Saga и DLQ",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "point": [
+            757,
+            225
+          ]
+        },
+        {
+          "left": {
+            "id": "payment-db",
+            "from": "payment",
+            "to": "db",
+            "label": "SQL",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "right": {
+            "id": "stock-kafka",
+            "from": "stock",
+            "to": "kafka",
+            "label": "Saga",
+            "collectionIndex": 11,
+            "artifactIndex": 12
+          },
+          "point": [
+            693,
+            313
+          ]
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "order-db",
+            "from": "orders",
+            "to": "db",
+            "label": "SQL",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "bends": 5,
+          "stretch": 1.465
+        },
+        {
+          "relationship": {
+            "id": "order-kafka",
+            "from": "orders",
+            "to": "kafka",
+            "label": "Saga и DLQ",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "bends": 4,
+          "stretch": 1.744,
+          "directCorridorBlockers": [
+            {
+              "id": "payment",
+              "label": "Payment Service",
+              "box": [
+                760,
+                190,
+                188,
+                70
+              ]
+            }
+          ]
+        },
+        {
+          "relationship": {
+            "id": "stock-kafka",
+            "from": "stock",
+            "to": "kafka",
+            "label": "Saga",
+            "collectionIndex": 11,
+            "artifactIndex": 12
+          },
+          "bends": 3,
+          "stretch": 1
+        }
+      ],
+      "truncated": false
+    },
+    "hints": [
+      "gateway → stock crosses orders → db: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "stock → db and orders → db cross next to db: move node stock or orders so the two reach db from different sides (for example one level with it, one directly above or below it).",
+      "payment → db crosses orders → kafka: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "payment → db crosses stock → kafka: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "orders → db needs 5 bends: move node orders or db so they share a row or column with matching centers, or sit diagonally with a clear corner.",
+      "stock → kafka needs 3 bends: move node stock or kafka so they share a row or column with matching centers, or sit diagonally with a clear corner."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}
