@@ -72,6 +72,9 @@ func (r *SagaStore) Save(ctx context.Context, tx *sql.Tx, p domain.Product, m, e
 func (r *SagaStore) Get(id int) (domain.Product, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
+	return r.GetContext(ctx, id)
+}
+func (r *SagaStore) GetContext(ctx context.Context, id int) (domain.Product, error) {
 	var p domain.Product
 	err := r.DB.QueryRowContext(ctx, `SELECT id,name,price_cents,available FROM products WHERE id=$1`, id).Scan(&p.ID, &p.Name, &p.PriceCents, &p.Available)
 	if errors.Is(err, sql.ErrNoRows) {

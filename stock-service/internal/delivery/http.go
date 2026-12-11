@@ -11,7 +11,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type Handler struct{ Service *usecase.Service }
+type Handler struct {
+	Service *usecase.Service
+	Catalog *usecase.CatalogService
+}
 
 func New(service *usecase.Service) *Handler { return &Handler{Service: service} }
 
@@ -20,6 +23,7 @@ func New(service *usecase.Service) *Handler { return &Handler{Service: service} 
 // @Tags stock
 // @Produce json
 // @Param id path int true "ID товара"
+// @Param view query string false "catalog: отображаемые поля без остатка (учебный профиль)"
 // @Success 200 {object} contract.Product
 // @Failure 400 {object} contract.APIError
 // @Failure 404 {object} contract.APIError
@@ -28,6 +32,15 @@ func (h *Handler) Get(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id < 1 {
 		c.JSON(400, gin.H{"error": "invalid product id"})
+		return
+	}
+	if h.Catalog != nil && c.Query("view") == "catalog" {
+		item, err := h.Catalog.Card(c.Request.Context(), id)
+		if err != nil {
+			respondError(c, err)
+			return
+		}
+		c.JSON(200, item)
 		return
 	}
 	product, err := h.Service.Get(id)

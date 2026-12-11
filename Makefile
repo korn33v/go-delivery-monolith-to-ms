@@ -112,5 +112,25 @@ demo-rate-limiter:
 	bash scripts/demo_rate_limiter.sh
 test-demo:
 	go test -race ./...
-test-seminar:
+test-resilience-seminar:
 	go test -race -tags=resilience_seminar -run '^TestSeminar' -v ./order-service/internal/paymentread
+
+CACHE_COMPOSE = docker compose -f compose.saga.yaml -f compose.caching.yaml
+CACHE_DEMOS = demo-cache-baseline demo-local-vs-distributed demo-cache-aside demo-cache-ttl demo-cache-invalidation demo-cache-event-invalidation demo-cache-stampede demo-cache-failure
+.PHONY: caching-up caching-down cache-reset test-resilience-seminar test-seminar test-bonus test-integration test-integration-seminar $(CACHE_DEMOS)
+caching-up:
+	$(CACHE_COMPOSE) up -d --build --wait --wait-timeout 240
+caching-down:
+	$(CACHE_COMPOSE) --profile replica down
+cache-reset:
+	python3 scripts/cache_demo.py reset
+$(CACHE_DEMOS):
+	python3 scripts/cache_demo.py $(@:demo-%=%)
+test-seminar:
+	go test -race -tags=caching_seminar -run '^TestSeminarList' -v ./stock-service/internal/repository
+test-bonus:
+	go test -race -tags=caching_bonus -run '^TestBonus' -v ./stock-service/internal/repository
+test-integration:
+	go test -race -count=1 -tags=caching_integration -run '^TestIntegrationCard$$' ./stock-service/internal/repository
+test-integration-seminar:
+	go test -race -count=1 -tags=caching_integration -run '^TestIntegrationStudentList$$' ./stock-service/internal/repository

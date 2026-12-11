@@ -18,6 +18,15 @@ definitions:
       order:
         $ref: '#/definitions/contract.Order'
     type: object
+  contract.CatalogItem:
+    properties:
+      id:
+        type: integer
+      name:
+        type: string
+      price_cents:
+        type: integer
+    type: object
   contract.Order:
     properties:
       amount_cents:
@@ -119,6 +128,42 @@ info:
   title: GoDelivery Strangler Gateway
   version: "1.0"
 paths:
+  /api/v1/catalog:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/contract.CatalogItem'
+            type: array
+      summary: Список каталога Stock
+      tags:
+      - catalog
+  /api/v1/catalog/{id}:
+    get:
+      parameters:
+      - description: ID товара
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/contract.CatalogItem'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/contract.APIError'
+      summary: Карточка витрины Gateway, инвалидация через Kafka
+      tags:
+      - catalog
   /api/v1/migration:
     get:
       produces:

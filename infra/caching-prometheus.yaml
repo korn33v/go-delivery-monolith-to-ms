@@ -1,0 +1,9 @@
+global:
+  scrape_interval: 2s
+scrape_configs:
+  - job_name: stock
+    static_configs:
+      - targets: ["stock-service:8082"]
+  - job_name: gateway
+    static_configs:
+      - targets: ["gateway:8080"]

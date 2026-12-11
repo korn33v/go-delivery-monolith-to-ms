@@ -1,0 +1,39 @@
+# Overlay on compose.saga.yaml. Standalone seminar data lives in its own Compose project.
+name: godelivery-caching
+x-cache: &cache
+  CACHING_SEMINAR: "true"
+  CACHE_MODE: "${CACHE_MODE:-redis}"
+  CACHE_TTL_SECONDS: "${CACHE_TTL_SECONDS:-60}"
+  CACHE_SINGLEFLIGHT: "${CACHE_SINGLEFLIGHT:-true}"
+  CACHE_DEMO_DELAY_MS: "${CACHE_DEMO_DELAY_MS:-0}"
+  REDIS_ADDR: "${REDIS_ADDR:-redis:6379}"
+  REDIS_TIMEOUT_MS: "${REDIS_TIMEOUT_MS:-80}"
+
+services:
+  redis:
+    image: redis:7.4-alpine
+    ports: ["127.0.0.1:16379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  stock-service:
+    environment: *cache
+  stock-replica:
+    extends:
+      file: compose.saga.yaml
+      service: stock-service
+    profiles: ["replica"]
+    environment: *cache
+    ports: !override ["127.0.0.1:8182:8082"]
+  gateway:
+    environment: *cache
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    volumes: ["./infra/caching-prometheus.yaml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    extends:
+      file: docker-compose.yaml
+      service: grafana

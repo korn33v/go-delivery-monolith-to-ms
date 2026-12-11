@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DIRECTORIES = ("internal", "order-service", "payment-service", "stock-service", "monolith",
                "gateway", "frontend", "infra", "cmd", "docs", "scripts")
 ROOT_FILES = ("go.mod", "go.sum", "README.md", "SEMINAR_GUIDE.md", "Makefile", "env.example",
-              ".gitignore", ".dockerignore", "docker-compose.yaml", "compose.saga.yaml", "Dockerfile.saga")
+              ".gitignore", ".dockerignore", "docker-compose.yaml", "compose.saga.yaml", "compose.caching.yaml", "Dockerfile.saga")
 EXTENSIONS = {".go", ".sum", ".mod", ".md", ".yaml", ".yml", ".json", ".sql", ".py", ".txt",
               ".jsx", ".js", ".css", ".html", ".svg", ".conf", ".sh", ".proto"}
 EXCLUDED = {".git", "node_modules", "dist", "__pycache__", ".aws", ".agents", ".codex"}

@@ -1,4 +1,4 @@
-//go:build saga_integration
+//go:build saga_integration || caching_integration
 
 // Package testdb isolates each integration test from live service relays.
 package testdb

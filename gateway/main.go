@@ -47,5 +47,12 @@ func run() error {
 	r.GET("/api/v1/orders/:id", gateway.GetOrder)
 	r.GET("/api/v1/orders/:id/details", gateway.OrderDetails)
 	gateway.RegisterResilience(r, cfg, telemetry)
+	if cfg.Bool("CACHING_SEMINAR", false) {
+		closeCatalog, err := gateway.RegisterCatalog(ctx, r, cfg, telemetry)
+		if err != nil {
+			return err
+		}
+		defer closeCatalog()
+	}
 	return server.Run(ctx, cfg.String("GATEWAY_ADDR", ":8080"), r)
 }

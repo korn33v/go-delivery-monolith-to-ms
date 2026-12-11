@@ -15,6 +15,68 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/__demo/catalog/{id}/price": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "summary": "Изменить цену учебной термокружки после проверки диапазона",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Учебный товар 9001",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Цена в копейках",
+                        "name": "price",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/contract.PriceChange"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/contract.APIError"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/catalog": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "catalog"
+                ],
+                "summary": "Каталог товаров (профиль кеширования)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/contract.CatalogItem"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/stock/reservations": {
             "post": {
                 "description": "Повтор с тем же order_id и телом не списывает товар второй раз.",
@@ -83,6 +145,12 @@ const docTemplate = `{
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "catalog: отображаемые поля без остатка (учебный профиль)",
+                        "name": "view",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -120,6 +188,20 @@ const docTemplate = `{
                 }
             }
         },
+        "contract.CatalogItem": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "price_cents": {
+                    "type": "integer"
+                }
+            }
+        },
         "contract.Order": {
             "type": "object",
             "properties": {
@@ -140,6 +222,14 @@ const docTemplate = `{
                 },
                 "status": {
                     "type": "string"
+                }
+            }
+        },
+        "contract.PriceChange": {
+            "type": "object",
+            "properties": {
+                "price_cents": {
+                    "type": "integer"
                 }
             }
         },
