@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "6566c567-565e-4e00-92c8-4fecfbda9337",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/caching/cache-avalanche.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/caching/cache-avalanche.html",
+  "specification": {
+    "sha256": "f1b835938930b1d55759fb9368f6956489b02f83eafd76f45d1e1f77dbd27e0e",
+    "bytes": 45353
+  },
+  "artifact": {
+    "sha256": "f859efc0950d64eb60d52a8e7a66fffcc779e45a402fd2e906a3fee340f4e09c",
+    "bytes": 829005
+  }
+}

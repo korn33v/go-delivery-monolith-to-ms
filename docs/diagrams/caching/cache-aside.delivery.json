@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "141b1beb-ba37-4dc7-9e76-71d1ea6a62cd",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/caching/cache-aside.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/caching/cache-aside.html",
+  "specification": {
+    "sha256": "8aa2b9ba811bedc5ef6bd642ee7d1037b5f4faa86068653c145027288b4d3ec9",
+    "bytes": 45258
+  },
+  "artifact": {
+    "sha256": "b604774c534b1aa160e1dd44985be339d35b0db2597a3c76010484870b080056",
+    "bytes": 829098
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "bc2fe9ad-ae30-48e1-9fc5-fe013a54a6f6",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/caching/cache-failure.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/caching/cache-failure.html",
+  "specification": {
+    "sha256": "d8e073c4890240cddb1ee1e94efc300726818d8075fb27a2fe134071e199928b",
+    "bytes": 45467
+  },
+  "artifact": {
+    "sha256": "568943463fef218f48101ed61feb5e45ff0a2ace42a1c5e44099afd1ba8815fb",
+    "bytes": 829245
+  }
+}

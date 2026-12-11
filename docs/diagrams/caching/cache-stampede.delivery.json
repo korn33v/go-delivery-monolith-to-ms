@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "8adee259-1217-49fd-8eb8-537d0fca2b3c",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/caching/cache-stampede.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/caching/cache-stampede.html",
+  "specification": {
+    "sha256": "163e3127af90d51608cc80b09fbe17014278b87b100f8c836709deab55511f8b",
+    "bytes": 45025
+  },
+  "artifact": {
+    "sha256": "bfeef1cf313f6e53ca950d8b077111371a826c62f00c730db8ca66c78928fa52",
+    "bytes": 827134
+  }
+}

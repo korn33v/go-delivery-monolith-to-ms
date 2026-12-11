@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "ae59f122-9032-46ae-9a84-0105c0802be0",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/caching/cache-invalidation.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/caching/cache-invalidation.html",
+  "specification": {
+    "sha256": "0f2a4b6e7bf050a8fb17860e26c0cf12d2597616fa995260d35c7382fb944e06",
+    "bytes": 46886
+  },
+  "artifact": {
+    "sha256": "45759d24e4987650eb7ee59023b901a6ccf2c9b2143f9e0aeb740aaf8ea72893",
+    "bytes": 834776
+  }
+}

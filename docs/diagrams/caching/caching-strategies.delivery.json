@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "20f44a1c-eaae-4ce4-a55e-b289e3faf7cf",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/caching/caching-strategies.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/caching/caching-strategies.html",
+  "specification": {
+    "sha256": "29c3a88ca74edeaa4f25d84b1910505a91514beb086e8ce8a499d29d624fe8ca",
+    "bytes": 45039
+  },
+  "artifact": {
+    "sha256": "9eb65c4d66df05a2ece2d753adce4d6376d49b6be87c12569a6c3a7c07bf3589",
+    "bytes": 829679
+  }
+}

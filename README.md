@@ -1,297 +1,343 @@
-# GoDelivery — паттерны отказоустойчивости
+# GoDelivery · Кеширование в распределённых системах
 
-90 минут. Первые 30 минут проверяем Retry, Circuit Breaker, Rate Limiter, Dead Letter Queue и Graceful Degradation. Следующие 60 минут реализуем Circuit Breaker для чтения статуса оплаты. Цель — научиться локализовать отказы, ограничивать нагрузку и сохранять доступность основных функций.
+**90 минут** на исследование одного вопроса. Покупатель дважды открывает карточку товара. Сколько раз Stock Service читает PostgreSQL, какую цену видит покупатель после изменения и что произойдёт, если Redis перестанет отвечать?
 
-До занятия полезно знать слои Clean Architecture, HTTP, Kafka и consumer offsets, Strangler Fig, оркестрацию Saga и компенсации. Стенд преподавателя должен быть запущен заранее.
-
-## Архитектура проекта
-
-| Компонент | Роль в стенде |
-|---|---|
-| React | Каталог, создание учебного заказа, опрос статуса Saga |
-| API Gateway (Gin) | HTTP-маршрутизация, Retry и Circuit Breaker на чтении остатка, Token Bucket на маршруте состояния миграции |
-| Order Service | Хранит заказ и состояние Saga, отправляет команды через Outbox, читает дополнительный статус платежа, обрабатывает отдельный поток уведомлений |
-| Payment Service | Имитирует списание и возврат по командам Kafka, предоставляет read-only HTTP-доступ к своему реестру |
-| Stock Service | Отдаёт остаток по HTTP и резервирует товар по командам Saga |
-| PostgreSQL | Три базы с отдельными владельцами, хранилища Saga и Outbox |
-| Kafka | Команды и события Saga, отдельные топики учебных уведомлений и DLQ |
-| Jaeger | Сквозная трассировка HTTP и транспорта Kafka через OpenTelemetry |
-
-Синхронные межсервисные вызовы в этой версии идут по HTTP. Gateway сохраняет маршруты [предыдущего стенда с монолитом](docs/STRANGLER.md). Сценарии покупки, оркестрации и компенсации описаны в [материалах Saga](SEMINAR_GUIDE.md) и [контрактах](docs/SAGA_CONTRACTS.md).
+Первые 30 минут преподаватель показывает работающую карточку. В следующие 60 минут студенты реализуют Cache-Aside для списка. Понадобятся основы Go, HTTP, SQL, DI, тестовых двойников, Kafka и Saga. К концу занятия студент сможет измерить выигрыш в обращениях к БД, выбрать допустимое окно устаревания и объяснить поведение при отказе кеша.
 
 | Диаграмма | Назначение |
 |---|---|
-| [Общая архитектура](docs/diagrams/resilience/overview.html) | Компоненты и места применения паттернов |
-| [Retry](docs/diagrams/resilience/retry.html) | Повторные попытки и backoff |
-| [Circuit Breaker](docs/diagrams/resilience/circuit-breaker.html) | Машина состояний |
-| [Rate Limiter](docs/diagrams/resilience/rate-limiter.html) | Всплеск нагрузки и восстановление |
-| [DLQ](docs/diagrams/resilience/dead-letter-queue.html) | Обработка проблемного сообщения |
-| [Graceful Degradation](docs/diagrams/resilience/graceful-degradation.html) | Полный и частичный ответы |
-| [Совместное применение](docs/diagrams/resilience/resilience-composition.html) | Концептуальный пример нескольких защит |
+| [Общая архитектура](docs/diagrams/caching/caching-overview.html) | Владельцы данных и кешированных представлений |
+| [Local vs Distributed Cache](docs/diagrams/caching/local-vs-distributed.html) | Одна цена на двух репликах |
+| [Cache-Aside](docs/diagrams/caching/cache-aside.html) | Первый промах и повторное попадание |
+| [Стратегии кеширования](docs/diagrams/caching/caching-strategies.html) | Кто читает, пишет и подтверждает операцию |
+| [TTL и инвалидация](docs/diagrams/caching/cache-invalidation.html) | Три способа увидеть новую цену и гонка чтения с записью |
+| [Cache Stampede](docs/diagrams/caching/cache-stampede.html) | Конкурентные промахи по одному ключу |
+| [Cache Avalanche и Penetration](docs/diagrams/caching/cache-avalanche.html) | Массовое истечение TTL и отрицательные записи |
+| [Redis Failure](docs/diagrams/caching/cache-failure.html) | Ограниченное ожидание, fallback и восстановление |
 
-Склонируйте репозиторий и откройте HTML в локальном браузере через **Открыть файл** (Ctrl+O или ⌘O). Интерактивность работает офлайн. На GitHub для запуска JavaScript скачайте HTML. [Исходники Archify](docs/sources/resilience) и [квитанции проверок](docs/verification/resilience) находятся рядом с остальной архитектурной документацией.
+Откройте любой скачанный HTML через **Файл → Открыть** в браузере. Просмотр и переходы по шагам работают офлайн. Для редактирования сохранены [исходники Archify 3.2.0](docs/sources/caching) и [квитанции проверки](docs/verification/caching). [Полный перечень изменённых файлов](docs/verification/caching/files.txt).
+
+## Архитектура проекта
+
+| Компонент | Что делает на занятии |
+|---|---|
+| React и Gateway | React показывает остаток товара № 1 и позволяет оформить заказ. Gateway обслуживает HTTP, проксирует список в Stock и хранит отдельную карточку витрины. Новые учебные запросы выполняются через Swagger или curl. |
+| Stock Service | Владеет таблицей `products`, отображаемой ценой и остатком. В учебной карточке только `id`, `name` и `price_cents`. Участники используют выделенную термокружку № 9001. |
+| PostgreSQL | Источник истины. У Stock, Order и Payment отдельные базы и роли. В одной транзакции Stock изменяет цену и сохраняет исходящее событие в Outbox. |
+| Redis / local | Два режима одного декоратора Stock. Redis общий для реплик. В памяти процесса находится до 256 записей с TTL. У витрины Gateway собственные ключи в Redis. |
+| Kafka | Relay отправляет `ProductUpdated` из Outbox. Consumer Gateway удаляет представление. Команды и ответы Saga продолжают идти по своим топикам. |
+| Order и Payment | Order хранит состояние Saga и вычисляет сумму заказа по правилам учебного проекта. Payment ведёт реестр списаний и возвратов. Резервирование в Stock блокирует строку PostgreSQL через `FOR UPDATE`. |
+
+Чтение проходит через **Handler → CatalogService → интерфейс Catalog → декоратор → Redis или CatalogDB**. Ручная DI в `runSaga` выбирает реализации, поэтому use case зависит от интерфейса. Упражнение оборачивает работающий декоратор карточек. Это позволяет добавить кеш списка и сохранить существующее поведение записи. [Общая архитектура](docs/diagrams/caching/caching-overview.html) · [Composition Root](stock-service/main.go) · [интерфейс](stock-service/internal/domain/catalog.go).
+
+Синхронный транспорт этой версии GoDelivery — HTTP. Маршрут `GET /api/v1/stock/:id` по-прежнему возвращает складскую модель. Параметр `?view=catalog` выбирает кешируемую проекцию в Stock. Заказ и оплата не используют эту проекцию. В исходной Saga цены для двух покупаемых товаров фиксированы, товар 9001 предназначен только для показа. [Расчёт суммы](order-service/internal/usecase/saga.go) · [резервирование](stock-service/internal/repository/saga.go) · [история Saga](SEMINAR_GUIDE.md) · [семинар Resilience](docs/RESILIENCE.md).
 
 ## Запуск окружения
 
-Нужны Docker с Compose v2, браузер, `curl`, `make` и Python 3.9+ для автоматических сценариев. Для самостоятельной работы нужны Go 1.23+ и C-компилятор для race detector. Контейнеры собираются с Go 1.25. Если старый стенд занимает общие порты, остановите его командой `docker compose down` из его каталога.
+Нужны Docker с Compose 2.24.4+ (профиль второй реплики использует `!override`), Make, Python 3.9+, curl и браузер. Для Go-тестов на хосте нужны Go 1.23+ и C-компилятор для `-race`. Образы собираются с Go 1.25. Запустите стенд до занятия. PostgreSQL, Kafka, Redis и их консольные клиенты входят в Compose. [Слияние файлов Compose](https://docs.docker.com/reference/compose-file/merge/#replace-value).
 
 ~~~bash
-make saga-up
-# Эквивалент: docker compose -f compose.saga.yaml up -d --build --wait --wait-timeout 240
-docker compose -f compose.saga.yaml ps -a
+make caching-up
+dc() { docker compose -f compose.saga.yaml -f compose.caching.yaml "$@"; }
+dc ps -a
 curl -fsS http://localhost:8080/health
 for port in 8082 8083 8084; do curl -fsS "http://localhost:$port/ready"; done
+dc exec -T redis redis-cli PING
 ~~~
 
-У сервисов, Kafka, PostgreSQL и фронтенда ожидается `healthy`, у `kafka-init` — `Exited (0)`.
+Ожидайте HTTP 200, `PONG` и `Exited (0)` у одноразового `kafka-init`. Настройки по умолчанию входят в [Compose-профиль](compose.caching.yaml). Проект `godelivery-caching` имеет свои тома. Для перехода со стенда Saga освободите его порты через `make saga-down`, со стенда Strangler — через `make down`.
 
 | Интерфейс | Адрес |
 |---|---|
 | React | <http://localhost:5173> |
-| Gateway Swagger | <http://localhost:8080/swagger/index.html> |
-| Stock Swagger | <http://localhost:8082/swagger/index.html> |
-| Order Swagger | <http://localhost:8083/swagger/index.html> |
-| Payment HTTP | `localhost:8084`, [контракт OpenAPI](docs/saga.openapi.yaml) |
-| Kafka / PostgreSQL с хоста | `localhost:19092` / `localhost:15432` |
-| Jaeger / метрики Gateway | <http://localhost:16686> / <http://localhost:8080/metrics> |
+| Gateway / Stock / Order Swagger | <http://localhost:8080/swagger/index.html> · <http://localhost:8082/swagger/index.html> · <http://localhost:8083/swagger/index.html> |
+| Каталог и отдельная витрина | <http://localhost:8080/api/v1/catalog> · <http://localhost:8080/api/v1/catalog/9001> |
+| Метрики Stock / Prometheus | <http://localhost:8082/metrics> · <http://localhost:9090> |
+| Grafana, логин и пароль `admin` | [GoDelivery — Caching Overview](http://localhost:3000/d/godelivery-caching) |
+| Jaeger | <http://localhost:16686> |
+| Kafka / PostgreSQL / Redis с хоста | `localhost:19092` / `localhost:15432` / `localhost:16379`. Для просмотра Kafka доступны CLI в контейнере. |
 
-`make saga-down` останавливает стенд с сохранением данных. `make saga-reset` удаляет тома Kafka и PostgreSQL этого стенда. Обычный повтор демонстраций обходится без сброса данных. `make up` и `make down` относятся к стенду Strangler.
+`make cache-reset` восстанавливает учебную цену 125000 копеек и удаляет три учебных ключа. `make caching-down` останавливает проект с сохранением томов PostgreSQL и Kafka. `make saga-zip` собирает ZIP с исходниками, диаграммами, скриптами и обеими конфигурациями Compose.
 
-Подготовьте функции для ручного воспроизведения в Bash или zsh.
+| Настройка | По умолчанию | Для чего менять |
+|---|---|---|
+| `CACHE_MODE` | `redis` | Для чтения Stock выберите `off`, `local` или `redis`. Gateway по своему маршруту использует Redis. |
+| `CACHE_TTL_SECONDS` | 60 | Срок хранения положительной записи. Отрицательная запись живёт максимум 2 с. |
+| `CACHE_SINGLEFLIGHT` | `true` | Отключите объединение запросов, чтобы измерить stampede. |
+| `CACHE_DEMO_DELAY_MS` | 0 | Симуляция задержки источника перед SELECT при загрузке промаха. Демонстрация всплеска выставляет 300 мс. |
+| `REDIS_ADDR` / `REDIS_TIMEOUT_MS` | `redis:6379` / 80 | Адрес и бюджет операции. Retry go-redis отключён. |
+| `CACHING_SEMINAR` | `true` в overlay | Регистрирует учебные маршруты только в этом стенде. Для отказа кеша сценарий останавливает его контейнер. Старый HTTP fault injection относится к ответам сервиса. |
+
+Например, `CACHE_MODE=local dc up -d --no-deps --wait stock-service` применяет настройку только к Stock. `dc up -d --no-deps --wait stock-service` восстанавливает настройки текущего окружения. Автосценарии запускайте по очереди с настройками таблицы.
+
+## Работа с PostgreSQL и Redis
+
+Определите функции в одном терминале Bash или zsh после функции `dc` выше.
 
 ~~~bash
-API=http://localhost:8080
 STOCK=http://localhost:8082
-PAYMENT=http://localhost:8084
-dc() { docker compose -f compose.saga.yaml "$@"; }
-fault() {
-  curl -fsS -X PUT -H 'Content-Type: application/json' \
-    --data "{\"mode\":\"$2\",\"count\":${3:-0}}" "$1/__demo/fault"
-}
+API=http://localhost:8080
+CARD="$STOCK/api/v1/stock/9001?view=catalog"
+KEY=stock:catalog:v1:product:9001
+VIEW=gateway:catalog:v1:product:9001
+LIST=stock:catalog:v1:list
+rc() { dc exec -T redis redis-cli --raw "$@"; }
+pg() { dc exec -T postgres psql -U stock -d stock -v ON_ERROR_STOP=1 -Atc "$1"; }
+price() { curl -fsS -X PUT -H 'Content-Type: application/json' --data "{\"price_cents\":$1}" "$STOCK/__demo/catalog/9001/price"; }
+counts() { curl -fsS "$STOCK/metrics" | grep -E '^(db_queries_total|cache_(hits|misses|fallback|coalesced_requests|invalidations|errors)_total)'; }
+
+pg 'SELECT id,name,price_cents,available FROM products ORDER BY id'
+rc --scan --pattern 'stock:catalog:v1:*'
+rc GET "$KEY"
+rc TTL "$KEY"
+rc DEL "$KEY"
 ~~~
 
-`fault` меняет состояние выбранного read-only маршрута. `temporary N` даёт 503 на следующих N запросах, `down` возвращает 503 до сброса, `slow` задерживает ответ на 3 с, `off` восстанавливает доступ. Управление включено в учебном Compose через `RESILIENCE_DEMO=true`, порты привязаны к loopback. При `RESILIENCE_DEMO=false` учебные маршруты управления, consumer уведомлений и переключатели Gateway выключены. Запускайте демонстрации последовательно, так как инъекция меняет состояние процесса.
+В ключе `stock:catalog:v1:product:9001` префикс задаёт владельца и представление, `v1` — версию формата JSON, последний сегмент — ID. У списка один ключ, поскольку выдача одинакова для всех покупателей и не имеет фильтров или пагинации. Если появятся валюта, язык, фильтры, организация или персональная цена, каждый параметр, влияющий на ответ, должен войти в ключ. Для приватных представлений можно отказаться от общего кеширования.
 
-## Retry
+Интерактивный SQL-клиент открывается через `dc exec postgres psql -U stock -d stock`. Команда `\c stock` выбирает базу, `SELECT id,name,price_cents FROM products;` показывает каталог, `\q` завершает сеанс. В `dc exec redis redis-cli` используйте `SCAN 0 MATCH stock:catalog:v1:*`, затем передавайте возвращённый курсор до 0. Команда `QUIT` завершает сеанс. У `TTL` положительное значение означает оставшиеся секунды, `0` — меньше секунды, `-1` — у ключа нет срока жизни, `-2` — ключ отсутствует.
 
-Одиночный read-only запрос к Stock теряет ответ при кратком отказе. Gateway повторяет временные ошибки HTTP и сетевые сбои под общим дедлайном. По умолчанию доступны 3 попытки, задержки 200 и 400 мс, множитель 2, максимум задержки 800 мс, таймаут вызова 1,2 с и всей операции 2,5 с. Ошибка наподобие 404 и отмена запроса завершают операцию. [Retry](internal/resilience/retry.go), [интеграция](gateway/router/resilience.go), [диаграмма](docs/diagrams/resilience/retry.html).
+## Демонстрации преподавателя
+
+| Время | Тема, схема и код | Действие и наблюдение |
+|---|---|---|
+| 0–4 мин | [Две реплики](docs/diagrams/caching/local-vs-distributed.html), [Local.Get](internal/catalogcache/store.go) | `make demo-cache-baseline demo-local-vs-distributed`. Каждый повтор без кеша стоит SELECT. Локальная копия второй реплики переживает запись первой. |
+| 4–10 мин | [Cache-Aside](docs/diagrams/caching/cache-aside.html), [CachedCards.Card](stock-service/internal/repository/card_cache.go) | `make demo-cache-aside`. Сопоставить первый SELECT, JSON в Redis и нулевой прирост запросов на повторе. |
+| 10–14 мин | [Пять стратегий](docs/diagrams/caching/caching-strategies.html), [View.Write](internal/catalogcache/view.go) | На схеме проследить момент подтверждения записи. Для сравнения с работающим Cache-Aside повторить `make demo-cache-aside`. |
+| 14–20 мин | [Актуальность](docs/diagrams/caching/cache-invalidation.html), [CatalogDB.ChangePrice](stock-service/internal/repository/catalog.go) и [consumer](gateway/router/catalog.go) | `make demo-cache-ttl demo-cache-invalidation demo-cache-event-invalidation`. Сверить цену с БД, дождаться DEL двух разных ключей. |
+| 20–26 мин | [Stampede](docs/diagrams/caching/cache-stampede.html) и [Penetration](docs/diagrams/caching/cache-avalanche.html), [load и Jitter](stock-service/internal/repository/card_cache.go) | `make demo-cache-stampede`. У 50 клиентов один ключ. Проверить, сколько раз источник действительно работал. |
+| 26–30 мин | [Отказ Redis](docs/diagrams/caching/cache-failure.html), [Redis.call](internal/catalogcache/redis.go) | `make demo-cache-failure`. Счётчик fallback растёт, PostgreSQL испытывает дополнительную нагрузку. |
+| 30–90 мин | [Cache-Aside](docs/diagrams/caching/cache-aside.html), [CatalogExercise](stock-service/internal/repository/list_exercise.go) | `make test-seminar`. Довести список товаров до тех же наблюдаемых свойств. |
+
+### Восемь проверяемых опытов
+
+Каждая команда проверяет значения и счётчики, выводит результат и убирает свои изменения учебной цены. Основной инструмент наблюдения — `counts` до и после запроса. Для проверки логов используйте `dc logs --since 2m stock-service gateway`. [Исполняемые сценарии](scripts/cache_demo.py).
+
+| Опыт и инженерная проблема | Команда, реализация и схема | Что проверить в логах, Redis и PostgreSQL | Ограничение |
+|---|---|---|---|
+| **1. Baseline.** Одинаковая карточка каждый раз читает БД. | `make demo-cache-baseline` · [CatalogDB.Card](stock-service/internal/repository/catalog.go) · [архитектура](docs/diagrams/caching/caching-overview.html) | 10 запросов, 10 `database_read` и SELECT, 0 попаданий. Ключ Stock не наполняется. Скрипт печатает время серии. | Сравнивать число SELECT. Время зависит от машины. |
+| **2. Local / Distributed.** Обе реплики сохраняют свою копию, затем A меняет цену. | `make demo-local-vs-distributed` · [Local](internal/catalogcache/store.go) · [две реплики](docs/diagrams/caching/local-vs-distributed.html) | В `local` реплика B на порту 8182 даёт `cache_hit` со старой ценой после commit в A. В `redis` первая загрузка A наполняет общий ключ, B читает новую цену. | Local экономит сетевой вызов, но дублирует данные и память. Redis добавляет сетевую зависимость. Концептуальный L1 → L2 требует отдельных правил актуальности. |
+| **3. Cache-Aside.** Повторный SELECT лишний. | `make demo-cache-aside` · [Card и load](stock-service/internal/repository/card_cache.go) · [пошаговый разбор](docs/diagrams/caching/cache-aside.html) | Холодный запрос даёт `cache_miss → database_read` и JSON с TTL, тёплый — `cache_hit`. `db_queries_total` остаётся прежним. | За источник истины отвечает PostgreSQL. |
+| **4. TTL.** Прямая учебная запись SQL обходит приложение. | `make demo-cache-ttl` · [View.Write](internal/catalogcache/view.go) · [TTL](docs/diagrams/caching/cache-invalidation.html) | После SQL цена в Redis и ответе ещё старая. При истечении TTL 3 с следующий запрос даёт miss, SELECT и новую цену. | Большой TTL удлиняет окно устаревания. Маленький сокращает долю попаданий. Бизнес задаёт допустимое окно для каждого представления. |
+| **5. Invalidate on Write.** Покупатель должен увидеть новую цену после записи. | `make demo-cache-invalidation` · [SQL и commit](stock-service/internal/repository/catalog.go) · [DEL после commit](stock-service/internal/repository/card_cache.go) · [схема](docs/diagrams/caching/cache-invalidation.html) | После успешного PUT в БД новая цена, `EXISTS` возвращает 0, в логах `cache_invalidated`. Затем miss, новая цена и hit. | При ошибке DEL ответ 204 означает зафиксированную цену. Сбой виден в `cache_invalidation_error` и `cache_errors_total{operation="del"}`. |
+| **6. Событие.** Gateway владеет своим представлением. | `make demo-cache-event-invalidation` · [invalidate](gateway/router/catalog.go) · [Outbox](internal/outbox/relay.go) · [поток](docs/diagrams/caching/cache-invalidation.html) | После записи видны Outbox, `outbox delivery`, `product_event_applied` с тем же ID и удаление `gateway:…`. Следующий GET витрины читает Stock по HTTP. | При задержке доставки Gateway может вернуть старый HIT. Отложенное событие или DLQ увеличивают окно устаревания. |
+| **7. Stampede.** 50 клиентов одновременно запрашивают пустой ключ. | `make demo-cache-stampede` · [DoChan и перепроверка](stock-service/internal/repository/card_cache.go) · [схема](docs/diagrams/caching/cache-stampede.html) | В обоих опытах скрипт удаляет только ключ карточки и использует барьер старта. Сравните miss, SELECT, объединённые ответы и время. При защите один SELECT наполняет Redis. | Группа привязана к процессу и ключу. Другая реплика может выполнить свой SELECT. Демонстрация идёт прямо в Stock и сохраняет настройки Gateway. |
+| **8. Отказ Redis.** Прогретый кеш перестаёт отвечать. | `make demo-cache-failure` · [Redis.call](internal/catalogcache/redis.go) · [fallback](stock-service/internal/repository/card_cache.go) · [схема](docs/diagrams/caching/cache-failure.html) | Сценарий меняет цену при остановленном Redis. Видны ошибка DEL, `cache_read_error`, 5 fallback и 5 SELECT с новой ценой. После запуска Redis скрипт удаляет возможную старую копию и проверяет восстановленный hit. | После трёх технических сбоев Breaker открывается на 1 с. Переход всего трафика в PostgreSQL может исчерпать пул соединений. |
+
+### Три главных опыта вручную
+
+**A. Холодное и тёплое чтение.** Счётчики принадлежат процессу и обнуляются при его пересоздании. Снимайте обе точки в пределах одного запуска.
 
 ~~~bash
-make demo-retry
-fault "$STOCK" temporary 2
-curl -si "$API/api/v1/stock/1?resilience=direct"  # 502 с одной попытки
-fault "$STOCK" temporary 2
-curl -si "$API/api/v1/stock/1?resilience=retry"   # 200 с третьей попытки
-fault "$STOCK" down
-curl -si "$API/api/v1/stock/1?resilience=retry"   # 502 после трёх попыток
-fault "$STOCK" off
-dc logs --tail=100 gateway | grep 'retry '
+rc DEL "$KEY"
+counts
+curl -fsS "$CARD"
+rc GET "$KEY"
+rc TTL "$KEY"
+counts
+curl -fsS "$CARD"
+counts
 ~~~
 
-Логи показывают `attempt`, `error`, `delay` в наносекундах и `outcome`. `X-Trace-ID` связывает ответ с логами. Настройки `RETRY_ATTEMPTS`, `RETRY_INITIAL_MS`, `RETRY_MULTIPLIER`, `RETRY_MAX_DELAY_MS`, `RETRY_TIMEOUT_MS` и `STOCK_TIMEOUT_MS` передаются при `make saga-up`. Backoff разносит вызовы по времени, но и ограниченные повторы могут усилить перегрузку. Jitter разносит повторы разных клиентов, здесь интервалы фиксированы для показа. Повтор записи требует идемпотентности.
-
-## Circuit Breaker
-
-При продолжительном отказе каждый вызов Stock тратит соединение и время. В режиме `direct` это происходит с каждым запросом. [Breaker](internal/resilience/breaker.go) на том же маршруте включён по умолчанию. [Диаграмма](docs/diagrams/resilience/circuit-breaker.html).
-
-- `CLOSED`. Вызовы проходят. Три последовательных технических ошибки открывают цепь. Успех или ожидаемый ответ 404 сбрасывает счётчик.
-- `OPEN`. Gateway сразу отдаёт 503. Через 5 секунд следующий запрос переводит цепь в `HALF_OPEN`.
-- `HALF_OPEN`. Выполняется одна проба, конкурентные запросы получают 503. Успех закрывает цепь. Техническая ошибка открывает её ещё на 5 секунд.
+**B. Устаревшая цена и инвалидация.** Сначала наполните кеш. Одна запись в SQL воспроизводит изменение в обход обработчика. PUT вызывает рабочий путь приложения и удаляет ключ после commit.
 
 ~~~bash
-make demo-circuit-breaker
-curl -fsS -X POST "$API/__demo/breaker/reset"
-curl -si "$API/api/v1/stock/1"  # 200
-fault "$STOCK" down
-for i in 1 2 3 4; do curl -s -o /dev/null -w '%{http_code} %{time_total}s\n' "$API/api/v1/stock/1"; done
-# 502, 502, 502, 503. Дождитесь неудачной пробы, пока Stock в down.
-until [ "$(curl -s -o /dev/null -w '%{http_code}' "$API/api/v1/stock/1")" = 502 ]; do sleep 1; done
-fault "$STOCK" off
-until curl -fsS "$API/api/v1/stock/1"; do sleep 1; done
-curl -s "$API/metrics" | grep '^stock_breaker_'
-dc logs --tail=100 gateway stock-service
+make cache-reset
+curl -fsS "$CARD"
+pg 'UPDATE products SET price_cents=140000 WHERE id=9001'
+pg 'SELECT price_cents FROM products WHERE id=9001'
+curl -fsS "$CARD"              # 125000 до TTL
+price 140000
+rc EXISTS "$KEY"              # 0
+curl -fsS "$CARD"              # 140000, новый SELECT
+curl -fsS "$CARD"              # HIT
+make cache-reset
 ~~~
 
-`stock_breaker_state` принимает 0, 1 и 2, `stock_breaker_rejected_total` считает отсечки. Во время OPEN ответ 503 есть в логах Gateway, соответствующего GET в Stock нет. Порог, интервал и число обязательных успешных проб настраивают `BREAKER_THRESHOLD`, `BREAKER_OPEN_MS`, `BREAKER_PROBES`. Пробы идут строго по одной. Состояние хранится в памяти экземпляра. Низкий порог повышает вероятность преждевременного открытия.
-
-## Rate Limiter
-
-Даже исправному сервису вреден всплеск. Без middleware каждый запрос проходит к чтению флагов. [Token Bucket](internal/resilience/bucket.go) ограничивает входящий `GET /api/v1/migration` до 5 токенов в секунду с ёмкостью 5. Запрос тратит токен, пустой bucket даёт 429 с `Retry-After` в целых секундах. [Диаграмма](docs/diagrams/resilience/rate-limiter.html).
+Для событийной версии сначала вызовите `curl -fsS "$API/api/v1/catalog/9001"`, проверьте `rc GET "$VIEW"` и выполните `price 140000`. В другом терминале командой ниже можно слушать новые сообщения **до** изменения цены. Сопоставьте `event_id` с `product_event_applied` в логах Gateway. После DEL витрины её следующий GET вернёт 140000.
 
 ~~~bash
-make demo-rate-limiter
-curl -si "$API/api/v1/migration"
-curl -fsS -X POST "$API/__demo/rate/reset"
-for i in {1..20}; do
-  curl -s -o /dev/null -w '%{http_code}\n' "$API/api/v1/migration" &
+dc exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 \
+  --topic catalog.product-updated.v1 --property print.key=true --timeout-ms 30000
+~~~
+
+**C. Всплеск запросов.** Выполните два прогона в одном терминале. `burst` запускает только клиентов с барьером, режим и ключ вы переключаете сами. Искусственные 300 мс дают читателям время одновременно обнаружить промах.
+
+~~~bash
+for protection in false true; do
+  CACHE_SINGLEFLIGHT="$protection" CACHE_DEMO_DELAY_MS=300 dc up -d --no-deps --wait stock-service
+  rc DEL "$KEY"
+  counts
+  PYTHONPATH=scripts python3 -c 'from cache_demo import burst; burst()'
+  counts
 done
-wait
-curl -si "$API/api/v1/migration"  # Retry-After, если токенов ещё нет
-sleep 1                          # Retry-After при настройках по умолчанию
-curl -si "$API/api/v1/migration"  # 200 после пополнения
+dc up -d --no-deps --wait stock-service
 ~~~
 
-`RATE_PER_SECOND` и `RATE_BURST` задают скорость и ёмкость. При всплеске видна смесь 200 и 429. Breaker реагирует на состояние зависимости, а limiter — на поток входящих запросов. Здесь все клиенты делят один bucket. Отдельные bucket на клиента выделяют квоты, общий лимит для нескольких реплик требует координации.
+В проверочном прогоне 10 чтений без кеша дали 10 SELECT за 22 мс. С кешем первый GET дал 1 SELECT, девять повторов — 0. При всплеске все 50 клиентов в каждом опыте получили HTTP 200. Без объединения было 50 промахов и 50 SELECT за 338 мс. С объединением — 50 промахов, 1 SELECT и 49 ожидающих клиентов за 347 мс. В этом прогоне источник выполнил в 50 раз меньше запросов на чтение карточки, хотя серия завершилась чуть позже. Задержка источника задана условиями опыта.
 
-## Dead Letter Queue
+### Метрики и согласованность
 
-Постоянно падающее сообщение блокирует продвижение consumer group. В [Order Service](order-service/main.go#L106) обработчик [учебных уведомлений](order-service/internal/seminarevents/consumer.go) пропускает корректные записи, повторяет технические ошибки до `DLQ_ATTEMPTS` (по умолчанию 3) и помещает некорректную запись в Kafka DLQ. [Карантин](internal/bus/quarantine.go) хранит исходные байты, ошибку, число попыток, topic/partition/offset и присутствующие идентификаторы. [Диаграмма](docs/diagrams/resilience/dead-letter-queue.html).
+**Cache Hit Ratio = hits / (hits + misses)**. Сбой Redis учитывается отдельно от промаха. При отсутствии обращений отношение не определено. Вторая проверка внутри Singleflight входит в задержку операций кеша, но не увеличивает число клиентских попаданий или промахов. Разница `db_queries_total{operation="card"}` показывает обращения каталога к БД. Служебный опрос Outbox и операции Saga в этот счётчик не входят. Панели p95 используют наблюдения в скользящем окне, поэтому после старта им нужны запросы и несколько опросов Prometheus. [Метрики приложения](internal/catalogcache/view.go) · [десять панелей Grafana](infra/grafana/dashboards/caching.json).
 
-~~~bash
-make demo-dlq
-printf '%s\n' '{"text":"первое"}' '{broken' '{"text":"следующее"}' \
-  '{"text":"временный отказ","temporary_failures":2}' |
-  dc exec -T kafka /opt/kafka/bin/kafka-console-producer.sh \
-    --bootstrap-server kafka:9092 --topic seminar.notifications.v1
-dc logs --tail=150 order-service | grep 'seminar '
-dc exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh \
-  --bootstrap-server kafka:9092 --topic seminar.notifications.v1.dlq \
-  --from-beginning --timeout-ms 5000
-~~~
+**Гонка чтения и записи.** Первый читатель получает из PostgreSQL цену v1. Писатель фиксирует v2 и удаляет ключ. Первый читатель успевает записать v1 в уже пустой Redis. Порядок commit → DEL необходим для последовательного случая, но оставляет эту гонку. TTL ограничивает жизнь конкретной записи. Версионирование или дополнительная координация понадобятся для более строгой гарантии. [Диаграмма с порядком операций](docs/diagrams/caching/cache-invalidation.html).
 
-Первое и следующее корректные сообщения проходят, повреждённый JSON попадает в DLQ с первой попытки, временный отказ проходит с третьей. Поле `original_payload` хранится в Base64. Consumer [подтверждает исходный offset](internal/bus/kafka.go#L214) после подтверждения записи в DLQ. При недоступном DLQ он удерживает текущую запись. Сбой между публикацией и commit может создать дубликат с тем же ключом `topic:partition:offset`. Карантин фиксирует сбой обработки. Разбор и replay после исправления данных были бы отдельной процедурой. Saga сохраняет свой [DLQ через Outbox](docs/RELIABILITY.md), доменные отказы остаются событиями Saga.
+Событие v1 содержит `event_id`, `product_id`, `message_type`, `version` и `occurred_at`. После commit Relay повторяет публикацию при временной ошибке Kafka. Доставка хотя бы один раз допускает повторный DEL. Consumer подтверждает offset после успешного удаления либо после подтверждённой публикации в `catalog.product-updated.v1.dlq`. Если DLQ недоступна, обработка остаётся на текущем сообщении. Сообщение в DLQ требует разбора, а TTL остаётся страховкой для старого представления. [Контракт](internal/contract/catalog.go) · [политика Retry/DLQ](internal/bus/quarantine.go) · [подтверждение Kafka](internal/bus/kafka.go).
 
-## Graceful Degradation
+## Сравнение стратегий
 
-Статус Saga берётся из базы Order. Статус из платёжного реестра — подробность, чей отказ при обычном ожидании задержал бы или сорвал весь ответ. [Use case](order-service/internal/usecase/details.go) читает подробность с таймаутом 750 мс (`PAYMENT_READ_TIMEOUT_MS`) и при её недоступности возвращает заказ с признаком деградации. Ожидаемый ответ 404 платёжного реестра означает `payment_status: "pending"`. [Диаграмма](docs/diagrams/resilience/graceful-degradation.html).
+В таблице **псевдокод** показывает порядок и владельца операций. В GoDelivery исполняется Cache-Aside. Остальные четыре стратегии можно проследить на той же [сравнительной схеме](docs/diagrams/caching/caching-strategies.html).
 
-~~~bash
-make demo-graceful-degradation
-ORDER=$(curl -fsS "$API/api/v1/orders" -H 'Content-Type: application/json' \
-  -d '{"product_id":1,"quantity":1,"demo_failure":"payment"}' |
-  python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-DETAILS="$API/api/v1/orders/$ORDER/details"
-# Повторяйте до payment_status="available" и saga_state="CANCELLED".
-curl -si "$DETAILS"
-fault "$PAYMENT" slow
-curl -si "$DETAILS"  # 200 с degraded=true, примерно за 750 мс
-fault "$PAYMENT" off
-curl -si "$DETAILS"  # 200 с тем же состоянием Saga и данными платежа
-curl -si "$API/api/v1/orders/order-missing/details"  # 404
-dc logs --tail=100 order-service payment-service
-~~~
-
-Полный и частичный ответы на один и тот же заказ после учебного отказа платежа, показаны ключевые поля.
-
-~~~json
-{"id":"order-…","status":"CANCELLED","saga_state":"CANCELLED","payment":{"state":"DECLINED"},"payment_status":"available","degraded":false}
-~~~
-
-~~~json
-{"id":"order-…","status":"CANCELLED","saga_state":"CANCELLED","payment":null,"payment_status":"unavailable","degraded":true}
-~~~
-
-Лог `order details degraded` содержит причину. При ошибке хранилища Order ответ содержит 503, при отсутствии заказа — 404. Для критичных операций действуют гарантии Saga, в том числе подтверждение оплаты и компенсации. Явный статус позволяет клиенту различить отсутствие записи и недоступность сервиса.
-
-## Сравнение паттернов
-
-| Паттерн | Где применяется | Что происходит при отказе | Ограничение |
+| Стратегия | Порядок действий | Где подходит и что даёт | Цена выбора |
 |---|---|---|---|
-| Retry | Stock-клиент Gateway | Ограниченные повторы временного отказа | Нагрузка, бюджет времени и идемпотентность |
-| Circuit Breaker | Stock-клиент Gateway | Быстрый отказ до следующей пробы | Локальное состояние и чувствительный порог |
-| Rate Limiter | Middleware Gateway | 429 при исчерпании токенов | Лимит на экземпляр |
-| DLQ | Kafka consumer уведомлений | Изоляция записи, продвижение после подтверждения | Задержка partition при отказе DLQ, возможны дубликаты |
-| Graceful Degradation | Use case деталей в Order | HTTP 200 с доступной частью ответа | Требуется бизнес-решение о критичности |
+| [Cache-Aside](docs/diagrams/caching/cache-aside.html) | `v = cache.Get(k)`. При промахе приложение делает `v = db.Read(k)`, затем `cache.Set(k, v, ttl)`. | Карточка каталога. Приложение выбирает TTL и fallback в зависимости от смысла данных. | Холодное чтение дороже, легко упустить инвалидацию. |
+| Read-Through | `app.Get(k) → loader.Get(k)`. Загрузчик на промахе читает БД, наполняет кеш и возвращает результат. | Несколько клиентов используют одно представление справочника. Политика загрузки сосредоточена в одном компоненте. | Нужен загрузчик с обработкой ошибок. Сам Redis не умеет читать таблицу PostgreSQL. |
+| Write-Through | `layer.Put(v) → db.Save(v) → cache.Set(v) → OK` | Часто читаемый справочник, который должен быть тёплым сразу после изменения. | Запись ждёт обоих хранилищ. Сбой между шагами требует восстановления, общей ACID-транзакции здесь нет. |
+| Write-Behind / Write-Back | `buffer.Put(v) → OK`, затем `worker.Save(v)` | Счётчик просмотров, для которого бизнес допускает потерю части событий. Быстрый ответ, возможность пакетной записи. | До сброса возможна потеря данных. Повторы, порядок записей и восстановление усложняют систему. Для платежей, резерва и переходов Saga нужна надёжная фиксация. |
+| Refresh-Ahead | `if hot(k) && expiresSoon(k) { scheduleRefresh(k) }` | Популярная витрина перед распродажей. Фоновое обновление уменьшает число холодных чтений. | Фоновая работа нагружает БД даже без покупателей. Нужны лимиты частоты и конкуренции. |
 
-[Совместное применение](docs/diagrams/resilience/resilience-composition.html) — концептуальный пример. Rate Limiter принимает решение на входе. Общий timeout ограничивает вызовы и паузы. Retry вызывает Circuit Breaker перед каждой попыткой. Breaker считает технически неуспешные сетевые попытки, открытая цепь завершает Retry сразу. Проба в HALF_OPEN — один сетевой вызов. После отказа use case решает, допустим ли частичный результат. В стенде Retry и Breaker наблюдаются независимо. После выполнения задания Breaker клиента Payment ускорит частичный ответ при продолжительных отказах.
+## Типичные проблемы
 
-## План преподавателя
-
-| Время | Тема | Демонстрация |
+| Что увидит инженер | Причина | Как обсуждать защиту |
 |---|---|---|
-| 0–3 мин | Распределённые отказы | Прямой запрос при недоступности Stock |
-| 3–8 мин | Retry | Два отказа, затем успех и исчерпание попыток |
-| 8–15 мин | Circuit Breaker | CLOSED → OPEN → HALF_OPEN → OPEN → HALF_OPEN → CLOSED |
-| 15–19 мин | Rate Limiter | Всплеск, ответы 429, пополнение |
-| 19–24 мин | DLQ | Некорректная запись, затем следующее сообщение |
-| 24–28 мин | Graceful Degradation | Полный, частичный, снова полный ответ |
-| 28–30 мин | Сравнение | Общая схема и совместное применение |
-| 30–90 мин | Самостоятельная работа | Breaker клиента Payment |
-
-## Самостоятельное задание
-
-**Защита Order Service от продолжительной недоступности Payment Service.** Как покупатель GoDelivery, я хочу, чтобы детали заказа открывались быстро при сбоях оплаты и проблемы платёжной системы не влияли на доступность остальных функций.
-
-Order Service загружает дополнительный статус платежа при `GET /api/v1/orders/{id}/details`. Каждый запрос может ждать таймаута, пока Payment недоступен. Реализуйте свою потокобезопасную машину состояний и обёртку на месте `paymentread.Breaker.Get`. Сохраните сигнатуру и контракт `ErrOpen`, используйте внедрённые часы, `Technical` для классификации и существующий fallback. Добавьте структурированные логи переходов, проб и отсечек. Сетевой вызов выполняйте вне блокировки. Демо Gateway можно читать как пример, а решение должно быть самостоятельным кодом Order Service без готовой библиотеки и без подключения демонстрационного Breaker.
-
-| Что изучить | Файл | Функция или тип | На что обратить внимание |
-|---|---|---|---|
-| Демонстрация | [breaker.go](internal/resilience/breaker.go) | `Breaker.Do` | Допуск и применение результата |
-| Межсервисный клиент | [client.go](order-service/internal/paymentread/client.go) | `Client.Get`, `Technical` | Таймаут и классификация ошибок |
-| Интерфейс и fallback | [details.go](order-service/internal/usecase/details.go) | `PaymentReader`, `OrderDetails.Read` | Контракт деталей и обязательное чтение заказа |
-| Конфигурация и каркас | [breaker.go](order-service/internal/paymentread/breaker.go) | `Config`, `State`, `Breaker.Get` | 3 ошибки, 5 с, одна проба, `ErrOpen` |
-| Интеграция | [main.go](order-service/main.go#L102) | `runSaga` | Один экземпляр обёртки на процесс |
-| Тесты и часы | [breaker_seminar_test.go](order-service/internal/paymentread/breaker_seminar_test.go) | `fixture`, `paymentFake` | Счётчик вызовов и управляемое время |
-| Инъекция отказа | [fault.go](internal/demofault/fault.go) | `Register`, `inject` | Меняется HTTP-чтение платежа |
-
-Порог и интервал задают `PAYMENT_BREAKER_THRESHOLD` и `PAYMENT_BREAKER_OPEN_MS`. Тесты задания используют тег `resilience_seminar`.
-
-| Критерий | Given | When | Then |
-|---|---|---|---|
-| AC-01 | CLOSED и Payment доступен | Читаем статус | Один вызов, результат возвращается, состояние CLOSED |
-| AC-02 | CLOSED и Payment недоступен | Достигнут порог последовательных технических ошибок | Состояние OPEN. Успешный вызов до порога сбрасывает счётчик |
-| AC-03 | OPEN и интервал ещё действует | Приходит запрос | Сразу возвращается `ErrOpen`, сетевых вызовов нет, HTTP отдаёт частичный ответ |
-| AC-04 | Интервал OPEN истёк | Приходят конкурентные запросы | HALF_OPEN пропускает одну пробу, остальные получают `ErrOpen` |
-| AC-05 | HALF_OPEN | Проба успешна | Состояние CLOSED, счётчик сброшен, запросы проходят |
-| AC-06 | HALF_OPEN | Проба завершается технической ошибкой | Состояние OPEN, интервал начинается заново |
-| AC-07 | Payment доступен | Возвращается ожидаемый бизнес-результат, например 404 записи | Он обрабатывается штатно и не добавляет техническую ошибку |
-| AC-08 | Код собран | Запускаем тесты и ручной сценарий | Тесты GREEN, видны открытие и восстановление, все пять демо работают |
-
-| Время | Этап | Ожидаемый результат |
-|---|---|---|
-| 0–5 мин | User Story и RED-тесты | Воспроизведено отсутствующее поведение |
-| 5–15 мин | Демо Breaker и клиент | Найдены границы клиента и use case |
-| 15–20 мин | Состояния и переходы | Определено, какие результаты изменяют состояние |
-| 20–35 мин | CLOSED и OPEN | Проверки порога и пропуска вызовов проходят |
-| 35–45 мин | HALF_OPEN и восстановление | Проверены единичная проба и оба исхода |
-| 45–55 мин | Интеграция и тесты | GREEN и чистый race detector |
-| 55–60 мин | Ручной отказ и восстановление | В логах виден полный цикл |
+| Пик SELECT по одному ID | **Stampede** после истечения TTL горячего ключа | Singleflight объединяет одновременно ожидающих в одном процессе. После входа лидер ещё раз проверяет кеш, чтобы поздний запрос не выполнял лишнюю загрузку. Отмена ожидания клиентом завершает его запрос. Общая загрузка имеет отдельный дедлайн 3 с. [Реализация и схема](docs/diagrams/caching/cache-stampede.html). |
+| Много GET несуществующего ID | **Penetration**. Для этого ID нечем заполнить обычный положительный кеш | Stock кеширует подтверждённый Not Found как JSON `null` максимум на 2 с. Тёплая отрицательная запись снова даёт HTTP 404. Создание сущности потребовало бы DEL этого маркера после commit. При потоке разных случайных ID каждый новый ключ всё ещё обращается к БД. [Код](stock-service/internal/repository/card_cache.go) · [тест создания и TTL](stock-service/internal/repository/cache_test.go). |
+| Одновременно исчезают тысячи разных ключей | **Avalanche** при одинаковых TTL или полном отказе Redis | Jitter распределяет истечение разных записей. Например, `Jitter(time.Minute, 10*time.Second)` выбирает TTL от 50 до 70 с. Для одного горячего ключа по-прежнему нужен Singleflight. [Функция](stock-service/internal/repository/card_cache.go) · [схема](docs/diagrams/caching/cache-avalanche.html). |
+| Цена устарела сразу после удаления | Читатель успел вернуть старую копию в кеш после commit другого клиента | Обсудите допустимое окно и версии данных. TTL и Kafka дают eventual consistency при работающих источнике, доставке и повторных чтениях. [Гонка](docs/diagrams/caching/cache-invalidation.html). |
+| После отказа Redis заканчиваются соединения с БД | Fallback меняет получателя нагрузки | Таймаут и Circuit Breaker ограничивают ожидание Redis. Пул PostgreSQL ограничен восемью соединениями на процесс. Rate Limiter на входе, лимит параллелизма и контролируемая деградация помогают сохранить ёмкость БД. Текущий Token Bucket защищает маршрут миграции, для каталога лимит следует рассчитывать отдельно. [Отказ кеша](docs/diagrams/caching/cache-failure.html) · [пул БД](internal/postgres/postgres.go). |
 
 ~~~bash
-make test-seminar    # RED на каркасе, GREEN после реализации
-make test-demo       # рабочие тесты до и после задания
+go test -v -run 'TestNegativeCacheAndCreation|TestJitter' ./stock-service/internal/repository
+~~~
+
+## Самостоятельное задание · ускорение загрузки каталога
+
+**Как покупатель GoDelivery, я хочу быстро открывать каталог при высокой нагрузке, чтобы выбирать товары и оформлять заказ.** Повторное чтение одного списка нагружает PostgreSQL. Покупатель должен видеть обновления после изменения товара и получать каталог при временной недоступности Redis.
+
+В этой ветке `GET /api/v1/catalog` уже возвращает упорядоченный список из PostgreSQL. Реализуйте Cache-Aside для этого списка в `CatalogExercise`. Два метода уже подключены через DI. Доступны адаптер, сериализация JSON, метрики, TTL и тестовые двойники. На стенде разрешено одно изменение каталога через API — цена товара 9001. Создания и удаления товаров через API здесь нет.
+
+### Приёмка
+
+| AC | Given — начальное состояние | When — действие | Then — наблюдаемый результат |
+|---|---|---|---|
+| 01 | В БД есть каталог, ключ списка отсутствует | Первый GET | Один SELECT, корректный список, тот же список и настроенный TTL в Redis. |
+| 02 | В кеше актуальный список | Повторный GET | Тот же JSON, ноль дополнительных SELECT. |
+| 03 | Время жизни записи истекло | Следующий GET | Новый SELECT, обновлённый список и полный TTL, затем hit. |
+| 04 | Список прогрет | Успешный PUT цены | После commit ключ удалён. Следующее чтение возвращает новую цену и прогревает кеш. |
+| 05 | Список прогрет | Хранилище отклоняет изменение | Клиент получает ошибку, ключ и старая цена сохранены. |
+| 06 | Redis недоступен, нагрузка посильна для БД | GET списка | После ограниченного ожидания логируется ошибка кеша, fallback даёт корректный ответ из БД. Сбой SET после успешного SELECT допускает тот же успешный ответ. |
+| 07 | Ключа нет, PostgreSQL вернул ошибку | GET списка | HTTP-ошибка по контракту. В Redis нет записи с ложным пустым результатом, следующий запрос может повторить загрузку. |
+| 08 | Декоратор подключён в Stock | Чтение, оплата и резерв идут одновременно | Только витрина читает кеш. PostgreSQL владеет данными, домен свободен от Redis, платежи и переходы Saga сохраняют прежние правила. |
+| 09 | Студент закончил изменения | Запуск тестов, сборка и ручная проверка | Исходные проверки стали GREEN, Docker-стенд запускается, логи, TTL и счётчики воспроизводят наблюдения. |
+
+### Маршрут по коду · до 10 минут
+
+| Что изучить | Файл | Тип или функция | На что обратить внимание |
+|---|---|---|---|
+| HTTP-вход карточки и списка | [Карточка](stock-service/internal/delivery/http.go), [список и изменение](stock-service/internal/delivery/catalog.go) | `Handler.Get`, `List`, `ChangePrice` | Где извлекается контекст запроса и как формируется HTTP-ошибка. |
+| Use case | [Сервис каталога](stock-service/internal/usecase/catalog.go) | `CatalogService` | Проверка учебного ID и цены располагается перед записью. |
+| Контракт репозитория | [Интерфейс](stock-service/internal/domain/catalog.go) | `Catalog` | Одному интерфейсу удовлетворяют источник, декоратор карточки и каркас списка. |
+| Запросы PostgreSQL | [CatalogDB](stock-service/internal/repository/catalog.go), [SagaStore](stock-service/internal/repository/saga.go) | `Card`, `List`, `ChangePrice`, `GetContext` | Порядок строк стабилен. Возврат из ChangePrice без ошибки означает завершённый commit. |
+| Redis и сроки | [Адаптер](internal/catalogcache/redis.go), [View](internal/catalogcache/view.go) | `Redis.Get`, `Configure`, `Read`, `Write`, `Invalidate` | Отличите отсутствующий ключ от сетевой ошибки. View передаёт TTL и пишет логи операций. |
+| Работающий Cache-Aside и ключ | [Декоратор карточки](stock-service/internal/repository/card_cache.go) | `CachedCards.Card`, `CardKey`, `load`, `ChangePrice` | Сопоставьте ветки hit/miss/error с наблюдениями опыта A. Отдельно найдите место DEL после успешной записи. |
+| Подключение | [Composition Root](stock-service/main.go) | `runSaga` | Прочтите цепочку `CatalogExercise → CachedCards → CatalogDB`. Здесь же включается режим `off`. |
+| Место работы | [Каркас](stock-service/internal/repository/list_exercise.go) | `CatalogExercise.List`, `ChangePrice`, `ListKey` | Единственный ключ списка отличается от ключей карточек. Сохраняйте делегирование записи в нижний слой. |
+| Обратная связь | [Обязательные тесты](stock-service/internal/repository/list_seminar_test.go), [двойники](stock-service/internal/repository/cache_test.go), [интеграция](stock-service/internal/repository/catalog_integration_test.go) | `TestSeminarList`, `setup`, `TestIntegrationStudentList` | Fake умеет менять время и возвращать ошибки. Число вызовов отличает hit от совпавших значений. |
+
+### План на 60 минут
+
+| Время | Действие | Проверка и результат |
+|---|---|---|
+| 0–5 | Прочитайте User Story и запустите `make test-seminar`. Откройте `list_exercise.go`. | Каркас компилируется. `MissAndFill` показывает отсутствие ключа, `Hit` показывает лишний SELECT. |
+| 5–10 | По таблице маршрута сравните `CachedCards.Card`, `View.Read` и `CatalogDB.List`. | Назовите три результата чтения кеша и укажите владельца данных. |
+| 10–25 | Добавьте чтение и наполнение в `CatalogExercise.List`. Используйте общий формат JSON и ключ списка. Сохраните чтение из источника в режиме `off`, где `View.Store == nil`. | `MissAndFill` и `Hit` проходят. Повтор не увеличивает число SELECT. |
+| 25–35 | Передайте заданный TTL в адаптер, добавьте инвалидацию списка в `CatalogExercise.ChangePrice`. | `TTL`, `Expiry`, `CommittedUpdate` и `FailedUpdate` различают commit и ошибку записи. |
+| 35–45 | В `List` разберите ошибки чтения и записи Redis, а также ошибку БД. Используйте логирование View и счётчик `View.Metrics.Fallback`. | `RedisReadFailure`, `RedisWriteFailure` и `DatabaseFailure` проходят, техническая ошибка не превращается в пустой каталог. |
+| 45–55 | Запустите обязательные и интеграционные тесты, проверьте остальной проект и пересоберите Stock. | Тесты проходят с исходными проверками, сервис готов к ручному прогону. |
+| 55–60 | Выполните пять ручных шагов ниже на заранее запущенном стенде. | Покажите наполнение, повтор, удаление и восстановление после сбоя. |
+
+~~~bash
+make test-demo                  # рабочие демонстрации, обычные тесты проекта и -race
+make test-seminar               # RED в исходной ветке; та же команда проверяет GREEN
+make test-integration           # карточка, реальные PostgreSQL и Redis
+make test-integration-seminar   # RED списка, затем GREEN на тех же сервисах
 go vet ./...
-make acceptance
-make saga-integration  # нужен запущенный PostgreSQL из Compose
 ~~~
 
-### Ручная проверка после GREEN
+Интеграционные тесты создают отдельную SQL-схему и уникальный префикс для Redis, затем убирают только свои данные. Базой служит `feat_resilience_patterns_seminar@9ed56b1` — потомок рабочей Saga. Предыдущий незавершённый Circuit Breaker для чтения платежа и его RED-тесты доступны через `make test-resilience-seminar`. Профиль кеширования использует работающий [демонстрационный Breaker](internal/resilience/breaker.go). Студенческое решение списка в репозиторий не входит.
 
-Пересоберите Order Service и создайте учебный заказ из раздела о деградации. Дождитесь `payment_status=available`. В соседнем терминале наблюдайте `dc logs -f --tail=30 order-service payment-service`.
+### Ручная приёмка · около пяти минут на прогретом стенде
+
+Выполните команды **после своей реализации**. Работайте в терминале, где определены `dc`, `pg`, `rc`, `price` и `counts`. Отслеживайте строку `db_queries_total{operation="list"}` на Stock, а в Grafana — «Запросы к PostgreSQL», «Ошибки кеша», «Инвалидации» и «Fallback к источнику». Время появления точек на графике зависит от интервала опроса. [Dashboard](http://localhost:3000/d/godelivery-caching).
 
 ~~~bash
-dc up -d --build --wait order-service
-curl -fsS "$PAYMENT/api/v1/payments/$ORDER"
-curl -si "$DETAILS"
-fault "$PAYMENT" slow
-for i in 1 2 3 4; do
-  curl -s -w '\nHTTP %{http_code}, время %{time_total} с\n' "$DETAILS"
-done
-fault "$PAYMENT" off
-for i in {1..8}; do
-  curl -s -w '\nHTTP %{http_code}, время %{time_total} с\n' "$DETAILS"
-  sleep 1
-done
+# 1. Пересобрать изменённый сервис, проверить готовность.
+dc up -d --build --no-deps --wait stock-service
+dc ps stock-service redis postgres
+curl -fsS "$STOCK/ready"
+
+# 2. Удалить только ключ списка. Первый запрос должен увеличить list SELECT на 1.
+rc DEL "$LIST"
+counts
+curl -fsS "$API/api/v1/catalog"
+rc GET "$LIST"
+rc TTL "$LIST"
+counts
+
+# 3. Повторить через тот же Gateway. Должен вернуться тот же список, счётчик SELECT прежний.
+curl -fsS "$API/api/v1/catalog"
+counts
+dc logs --since 1m stock-service | grep -E 'cache_hit|cache_miss|database_read'
+
+# 4. Изменить цену. После HTTP 204 в БД новая цена, ключ отсутствует.
+price 140000
+pg 'SELECT price_cents FROM products WHERE id=9001'
+rc EXISTS "$LIST"
+curl -fsS "$API/api/v1/catalog"
+rc GET "$LIST"
+counts
+
+# 5. Остановить Redis и подтвердить fallback. Затем вернуть кеш и проверить hit.
+dc stop redis
+curl -fsS "$API/api/v1/catalog"
+counts
+dc logs --since 1m stock-service | grep -E 'cache_read_error|cache_write_error|database_read'
+dc up -d --wait redis
+rc DEL "$LIST"
+curl -fsS "$API/api/v1/catalog"
+# Если Breaker ещё OPEN, повторите GET после его секундного окна.
+rc TTL "$LIST"
+curl -fsS "$API/api/v1/catalog"
+counts
+make cache-reset
 ~~~
 
-Первые три чтения ждут около 750 мс и дают частичный ответ. Четвёртый запрос получает частичный ответ быстро, в логе Payment соответствующего HTTP-вызова нет. После восстановления до конца интервала запросы ещё отсечены. Следите за `HALF_OPEN`, затем `CLOSED` и возвращением `degraded=false`. Для проверки повторного открытия оставьте `slow` до первой пробы, затем сбросьте отказ командой `fault "$PAYMENT" off`. Метрики `stock_breaker_*` относятся к Gateway. Для задания достаточно логов и времени HTTP-ответа. Трассу можно открыть в Jaeger по `X-Trace-ID`. Grafana относится к [стенду Strangler](docs/STRANGLER.md#grafana-и-prometheus).
+**Definition of Done**
 
-## Definition of Done студента
+- [ ] Холодный GET даёт корректный ответ, один SELECT и ключ с настроенным TTL. Повтор даёт hit без SELECT. После истечения срока выполняется новая загрузка.
+- [ ] Успешный commit инвалидирует список. Ошибка записи сохраняет прежнее значение. Ошибка PostgreSQL до клиента доходит как ошибка.
+- [ ] Во время остановки Redis запрос проходит через fallback. После запуска снова наблюдаются наполнение и hit.
+- [ ] Логика осталась в декораторе, домен и критические операции работают по прежним контрактам.
+- [ ] `make test-demo test-seminar test-integration test-integration-seminar` и `go vet ./...` проходят без изменения проверочных тестов. Ручные наблюдения подтверждены логами, Redis и счётчиком SELECT.
 
-- [ ] Все AC-01–AC-08 выполнены, `make test-seminar` и `make test-demo` проходят.
-- [ ] В OPEN сетевых запросов нет. HALF_OPEN допускает одну пробу и обрабатывает оба исхода.
-- [ ] Ожидаемые бизнес-результаты проходят штатно. Mutex не удерживается во время HTTP-вызова.
-- [ ] Логи позволяют проследить переходы, пробы и отсечки.
-- [ ] В Compose подтверждены открытие, частичный ответ и восстановление, инъекция сброшена.
-- [ ] Проверочные тесты задания сохранены.
+## Дополнительное задание
+
+Как покупатель, я хочу открыть каталог вместе с другими покупателями сразу после истечения TTL без резкого роста нагрузки на БД. Добавьте Request Coalescing по ключу списка, перепроверку внутри группы и ограниченный срок общей загрузки. Запустите `make test-bonus`. При одновременном старте 30 клиентов ожидается один вызов источника в процессе. Этот тест отделён от обязательной часовой работы. [Необязательный тест](stock-service/internal/repository/list_bonus_test.go) · [схема](docs/diagrams/caching/cache-stampede.html).
 
 ## Вопросы для самопроверки
 
-1. Какие ошибки Stock стоит повторять и как общий timeout влияет на число попыток?
-2. Почему повтор записи опасен, даже если клиент не получил ответа?
-3. Как массовые одновременные повторы меняют нагрузку и где помогает jitter?
-4. Как HALF_OPEN ограничивает нагрузку при восстановлении?
-5. Как пополнение токена связано с Retry-After? Что изменится при трёх репликах Gateway?
-6. Почему исходный offset подтверждается после записи в DLQ?
-7. Как распознать дубликат DLQ-записи после сбоя consumer?
-8. Почему детали платежа можно опустить, а статус заказа и результат компенсации должны оставаться точными?
+1. Почему кеширование уменьшает нагрузку на PostgreSQL?
+2. Чем Cache Hit отличается от Cache Miss?
+3. Чем Local Cache отличается от Distributed Cache?
+4. Почему Redis не гарантирует актуальность данных?
+5. Чем Cache-Aside отличается от Read-Through?
+6. Чем Write-Through отличается от Write-Behind?
+7. Почему при изменении товара ключ удаляют после commit?
+8. Что произойдёт, если PostgreSQL сохранит изменение, а Redis окажется недоступен?
+9. Какие проблемы решает TTL и какие остаются?
+10. Что такое Cache Stampede?
+11. Почему Singleflight допускает несколько загрузок между репликами?
+12. Чем Cache Penetration отличается от Cache Avalanche?
+13. Какие риски возникают при отказе Redis?
+14. Какие решения GoDelivery нельзя принимать по устаревшим кешированным данным?
+15. Как доказать, что кеширование действительно снизило нагрузку?

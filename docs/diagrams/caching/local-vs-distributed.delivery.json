@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "c1b5bd16-18a4-40c3-ba02-4e48d9216581",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/sources/caching/local-vs-distributed.json",
+  "output": "/Users/i.a.korneev/hse/go-delivery-monolith-to-ms/docs/diagrams/caching/local-vs-distributed.html",
+  "specification": {
+    "sha256": "50a83f6c87a83105555c3053e60cabe2e402e151ae0a81fca32fc7f1c93e0129",
+    "bytes": 45372
+  },
+  "artifact": {
+    "sha256": "4a679fbe82011a8cd5d233a55f5f7a44d352a33e8b164e4fefe6961ab7c3ebb6",
+    "bytes": 827909
+  }
+}

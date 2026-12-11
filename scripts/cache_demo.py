@@ -139,7 +139,16 @@ def invalidation():
     assert measure(read)[DB] == 0
 
 
+def kafka_tool(tool, *args):
+    return dc("exec", "-T", "kafka", f"/opt/kafka/bin/kafka-{tool}.sh",
+              "--bootstrap-server", "kafka:9092", "--topic", "catalog.product-updated.v1", *args)
+
+
 def event():
+    def end_offset():
+        return int(kafka_tool("get-offsets", "--time", "-1").rsplit(":", 1)[1])
+
+    start = end_offset()
     redis("DEL", VIEW)
     old = read(GATEWAY)
     assert int(redis("TTL", VIEW)) > 0
@@ -150,6 +159,14 @@ def event():
                    for line in dc("logs", "--since", "1m", "gateway").splitlines())
     wait_for("consumer обработал конкретное событие", applied, bool, seconds=15)
     assert redis("EXISTS", VIEW) == "0" and read(GATEWAY) == old + 1
+    end = end_offset()
+    assert end > start, "Kafka offset did not advance"
+    records = kafka_tool("console-consumer", "--partition", "0", "--offset", str(start),
+                         "--max-messages", str(end - start), "--timeout-ms", "8000")
+    events = [json.loads(line) for line in records.splitlines()]
+    published = next(e for e in events if e["event_id"] == event_id)
+    assert published["product_id"] == 9001 and published["version"] == 1
+    print("Kafka", published)
     print("ProductUpdated", event_id, "→ DEL", VIEW, "→ цена", old + 1)
 
 
@@ -177,6 +194,7 @@ def stampede():
 def failure():
     old = read()
     assert measure(read)[DB] == 0
+    errors_before = metrics().get('cache_errors_total{operation="del"}', 0)
     try:
         dc("stop", "redis")
         update(old + 1)
@@ -185,7 +203,7 @@ def failure():
                 assert read() == old + 1
         d = measure(fallback)
         assert d[DB] == d["cache_fallback_total"] == 5
-        assert metrics().get('cache_errors_total{operation="del"}', 0) > 0
+        assert metrics().get('cache_errors_total{operation="del"}', 0) > errors_before
     finally:
         dc("up", "-d", "--wait", "redis")
     # A restored Redis may have an older on-disk value. Invalidate explicitly.
